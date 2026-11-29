@@ -343,8 +343,7 @@ async function takePrefetchedBuffer(
             if (!filePromise) {
                 const raced = await matchCached(cache, path, resolved);
                 if (raced) {
-                    const parts = await toBufferParts(raced, 0, progressListener);
-                    return partsToBuffer(parts, false);
+                    return readCachedResponse(raced, progressListener);
                 }
                 continue;
             }
@@ -361,8 +360,7 @@ async function takePrefetchedBuffer(
                 // Early prefetchers (shim.js / earlyCacheScript) store into Cache API then resolve true.
                 const cachedResp = await matchCached(cache, path, resolved);
                 if (cachedResp) {
-                    const parts = await toBufferParts(cachedResp, 0, progressListener);
-                    return partsToBuffer(parts, false);
+                    return readCachedResponse(cachedResp, progressListener);
                 }
             }
         } catch {
@@ -385,9 +383,40 @@ function parseTotalFromContentRange(header: string | null): number | undefined {
     return Number.isFinite(total) && total >= 0 ? total : undefined;
 }
 
+async function readCachedResponse(
+    resp: Response,
+    progressListener?: ProgressListener,
+): Promise<ArrayBuffer> {
+    if (typeof resp.arrayBuffer === "function") {
+        const buf = await resp.arrayBuffer();
+        if (progressListener) {
+            progressListener({
+                total: buf.byteLength,
+                current: buf.byteLength,
+                part: new Uint8Array(0),
+            });
+        }
+        return buf;
+    }
+    const parts = await toBufferParts(resp, 0, progressListener);
+    return partsToBuffer(parts, false);
+}
+
+async function safeCachePut(cache: Cache, key: RequestInfo, resp: Response): Promise<void> {
+    try {
+        await cache.put(key, resp);
+    } catch {
+        // Cache persistence is best-effort (private mode or storage quota may reject writes).
+    }
+}
+
 async function deleteParts(cache: Cache, urls: RequestInfo[]): Promise<void> {
     for (const url of urls) {
-        await cache.delete(url);
+        try {
+            await cache.delete(url);
+        } catch {
+            // Best-effort cleanup.
+        }
     }
 }
 
@@ -401,8 +430,7 @@ async function downloadCachedFile(
     const resolved = resolvePrefetchPath(path);
     const cachedResp = await matchCached(cache, path, resolved);
     if (cachedResp) {
-        const parts = await toBufferParts(cachedResp, 0, progressListener);
-        return partsToBuffer(parts, false);
+        return readCachedResponse(cachedResp, progressListener);
     }
 
     const prefetched = await takePrefetchedBuffer(path, resolved, cache, progressListener);
@@ -453,7 +481,8 @@ async function downloadCachedFile(
         if (total === undefined || total === offset) {
             // Cached incremental parts already cover the entire file.
             const complete = partsToBuffer(parts, false);
-            await cache.put(
+            await safeCachePut(
+                cache,
                 path,
                 new Response(ReadableBufferStream(complete), {
                     status: 200,
@@ -519,7 +548,7 @@ async function downloadCachedFile(
                     },
                 );
                 Object.defineProperty(partResp, "url", { value: partUrl });
-                const update = cache.put(partUrl, partResp);
+                const update = safeCachePut(cache, partUrl, partResp);
                 cacheUpdates.push(update);
                 partCount++;
 
@@ -536,7 +565,8 @@ async function downloadCachedFile(
 
     const buffer = partsToBuffer(parts, false);
 
-    cache.put(
+    void safeCachePut(
+        cache,
         path,
         new Response(ReadableBufferStream(buffer), {
             status: 200,

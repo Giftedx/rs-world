@@ -1,24 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Joystick } from "react-joystick-component";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { RendererCanvas } from "../components/renderer/RendererCanvas";
 import { OsrsMenu, OsrsMenuProps } from "../components/rs/menu/OsrsMenu";
 import { MinimapContainer } from "../components/rs/minimap/MinimapContainer";
-import { WorldMapMarker } from "../components/rs/worldmap/WorldMap";
-import { WorldMapModal } from "../components/rs/worldmap/WorldMapModal";
+import type { WorldMapMarker } from "../components/rs/worldmap/WorldMap";
 import { InfoPanel } from "../live/InfoPanel";
 import { LiveOverlay } from "../live/LiveOverlay";
 import { LivePanel } from "../live/LivePanel";
 import { parseMultiDistance, parseMultiNames } from "../live/MultiLayout";
 import { markers } from "../live/Markers";
-import { EMBED, PROBE, isFloor, isFrameLimit, isResolutionScale, resolveFollow } from "../live/embed";
+import {
+    CLIENT,
+    EMBED,
+    PROBE,
+    isFloor,
+    isFrameLimit,
+    isNameHidden,
+    isResolutionScale,
+    resolveFollow,
+} from "../live/embed";
 import { RS_TO_DEGREES } from "../rs/MathConstants";
 import { isMobileDevice, isTouchDevice } from "../util/DeviceUtil";
 import { MapViewer } from "./MapViewer";
 import "./MapViewerContainer.css";
-import { MapViewerControls } from "./MapViewerControls";
 import { MapViewerRenderer } from "./MapViewerRenderer";
+
+const LazyMapViewerControls = lazy(() => import("./MapViewerControls"));
+const LazyWorldMapModal = lazy(() => import("../components/rs/worldmap/WorldMapModal"));
+const LazyJoystick = lazy(() =>
+    import("react-joystick-component").then((m) => ({ default: m.Joystick })),
+);
 
 interface MapViewerContainerProps {
     mapViewer: MapViewer;
@@ -71,7 +83,9 @@ function LiveHud({ mapViewer }: { mapViewer: MapViewer }): JSX.Element {
 }
 
 export function MapViewerContainer({ mapViewer }: MapViewerContainerProps): JSX.Element {
-    const [searchParams, setSearchParams] = useSearchParams();
+    const [, setSearchParams] = useSearchParams();
+    const setSearchParamsRef = useRef(setSearchParams);
+    setSearchParamsRef.current = setSearchParams;
 
     const renderer = mapViewer.renderer;
 
@@ -139,6 +153,13 @@ export function MapViewerContainer({ mapViewer }: MapViewerContainerProps): JSX.
                 renderer.requestCapture(d.capture.id.slice(0, 40), e.origin);
             // Roof removal: the page names the highest floor to draw.
             if (isFloor(d.maxLevel)) renderer.setFloorLimit(d.maxLevel);
+            // {panTo: {x, z, level?}}: exit follow mode and frame tile (x, z) directly in 3D.
+            if (d.panTo && typeof d.panTo === "object") {
+                const { x, z, level } = d.panTo as { x?: unknown; z?: unknown; level?: unknown };
+                if (typeof x === "number" && typeof z === "number") {
+                    renderer.mapViewer.panTo(x, z, isFloor(level) ? level : undefined);
+                }
+            }
             // {warm: [[x, z], ...]} lists the places the page may follow next.
             if (Array.isArray(d.warm)) {
                 const isTile = (t: unknown): t is [number, number] =>
@@ -150,6 +171,24 @@ export function MapViewerContainer({ mapViewer }: MapViewerContainerProps): JSX.
         return () => window.removeEventListener("message", onMessage);
     }, [renderer]);
 
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.repeat) {
+                return;
+            }
+            if (e.key === "F1" && !EMBED) {
+                setHideUi((v) => !v);
+            } else if (
+                (e.key === "[" || e.key === "]") &&
+                !(e.target instanceof HTMLInputElement)
+            ) {
+                mapViewer.live?.followAdjacent(e.key === "]" ? 1 : -1, mapViewer.camera);
+            }
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, [mapViewer]);
+
     // The React state changes only after the renderer draws a frame: with a frame limit (?fps=20) on a fast screen,
     // most display frames draw nothing, and a state change on each of them re-rendered this tree for no new picture.
     const shownFrame = useRef(-1);
@@ -157,63 +196,65 @@ export function MapViewerContainer({ mapViewer }: MapViewerContainerProps): JSX.
     // The fps counter changes twice a second: each change re-renders this tree.
     const fpsShownAt = useRef(0);
 
-    const animate = (time: DOMHighResTimeStamp) => {
-        // The address holds the camera and the followed name; an embedding page reads them from it. It is written
-        // 200 ms after the camera rests, and every 500 ms while it keeps moving: a followed player moves it every frame,
-        // so a wait for rest alone never wrote the address while following.
-        if (mapViewer.needsSearchParamUpdate) {
-            const now = performance.now();
-            if (
-                now - mapViewer.lastTimeSearchParamsUpdated > 200 ||
-                now - mapViewer.searchParamsWrittenAt > 500
-            ) {
-                setSearchParams(mapViewer.getSearchParams(), { replace: true });
-                mapViewer.needsSearchParamUpdate = false;
-                mapViewer.searchParamsWrittenAt = now;
-            }
-        }
-
-        const frame = renderer.stats.frameCount;
-        if (frame !== shownFrame.current) {
-            shownFrame.current = frame;
-            if (!hideUi) {
-                setMultiView(!!mapViewer.multi);
-                if (time - fpsShownAt.current >= 500) {
-                    fpsShownAt.current = time;
-                    setFps(Math.round(renderer.stats.frameTimeFps));
-                }
-                setCameraYaw(mapViewer.camera.getYaw());
-            }
-
-            const entries = mapViewer.menuEntries;
-            if (entries.length > 0 && mapViewer.menuX !== -1 && mapViewer.menuY !== -1) {
-                // The renderer builds a new list each frame: an unchanged menu keeps its props.
-                let key = `${mapViewer.menuX},${mapViewer.menuY},${mapViewer.menuOpen}`;
-                for (const e of entries) {
-                    key += `|${e.option}:${e.targetType}:${e.targetId}:${e.targetName}:${e.targetLevel}`;
-                }
-                if (key !== shownMenu.current) {
-                    shownMenu.current = key;
-                    setMenuProps({
-                        x: mapViewer.menuX,
-                        y: mapViewer.menuY,
-                        tooltip: !mapViewer.menuOpen,
-                        entries,
-                    });
-                }
-            } else if (shownMenu.current !== "") {
-                shownMenu.current = "";
-                setMenuProps(undefined);
-            }
-        }
-
-        requestRef.current = requestAnimationFrame(animate);
-    };
-
     useEffect(() => {
+        const animate = (time: DOMHighResTimeStamp) => {
+            // The address holds the camera and the followed name; an embedding page reads them from it. It is written
+            // 200 ms after the camera rests, and every 500 ms while it keeps moving: a followed player moves it every frame,
+            // so a wait for rest alone never wrote the address while following.
+            if (mapViewer.needsSearchParamUpdate) {
+                const now = performance.now();
+                if (
+                    now - mapViewer.lastTimeSearchParamsUpdated > 200 ||
+                    now - mapViewer.searchParamsWrittenAt > 500
+                ) {
+                    setSearchParamsRef.current(mapViewer.getSearchParams(), { replace: true });
+                    mapViewer.needsSearchParamUpdate = false;
+                    mapViewer.searchParamsWrittenAt = now;
+                }
+            }
+
+            const frame = renderer.stats.frameCount;
+            if (frame !== shownFrame.current) {
+                shownFrame.current = frame;
+                if (!hideUi) {
+                    setMultiView(!!mapViewer.multi);
+                    if (!CLIENT) {
+                        if (time - fpsShownAt.current >= 500) {
+                            fpsShownAt.current = time;
+                            setFps(Math.round(renderer.stats.frameTimeFps));
+                        }
+                        setCameraYaw(mapViewer.camera.getYaw());
+                    }
+                }
+
+                const entries = mapViewer.menuEntries;
+                if (entries.length > 0 && mapViewer.menuX !== -1 && mapViewer.menuY !== -1) {
+                    // The renderer builds a new list each frame: an unchanged menu keeps its props.
+                    let key = `${mapViewer.menuX},${mapViewer.menuY},${mapViewer.menuOpen}`;
+                    for (const e of entries) {
+                        key += `|${e.option}:${e.targetType}:${e.targetId}:${e.targetName}:${e.targetLevel}`;
+                    }
+                    if (key !== shownMenu.current) {
+                        shownMenu.current = key;
+                        setMenuProps({
+                            x: mapViewer.menuX,
+                            y: mapViewer.menuY,
+                            tooltip: !mapViewer.menuOpen,
+                            entries,
+                        });
+                    }
+                } else if (shownMenu.current !== "") {
+                    shownMenu.current = "";
+                    setMenuProps(undefined);
+                }
+            }
+
+            requestRef.current = requestAnimationFrame(animate);
+        };
+
         requestRef.current = requestAnimationFrame(animate);
         return () => cancelAnimationFrame(requestRef.current!);
-    }, [searchParams, hideUi]);
+    }, [mapViewer, renderer, hideUi]);
 
     const resetCameraYaw = useCallback(() => {
         mapViewer.camera.setYaw(0);
@@ -256,6 +297,9 @@ export function MapViewerContainer({ mapViewer }: MapViewerContainerProps): JSX.
         if (live) {
             const followed = live.followName?.toLowerCase();
             for (const [slot, name, x, z, level, combat] of live.world.rosterPlayers) {
+                if (isNameHidden(name)) {
+                    continue;
+                }
                 markers.push({
                     key: "p" + slot,
                     x,
@@ -310,7 +354,15 @@ export function MapViewerContainer({ mapViewer }: MapViewerContainerProps): JSX.
 
             {menuProps && <OsrsMenu {...menuProps} />}
 
-            <MapViewerControls renderer={renderer} hideUi={hideUi || EMBED} setHideUi={EMBED ? () => {} : setHideUi} />
+            {!hideUi && !EMBED && !CLIENT && !isMobileDevice && (
+                <Suspense fallback={null}>
+                    <LazyMapViewerControls
+                        renderer={renderer}
+                        hideUi={hideUi}
+                        setHideUi={setHideUi}
+                    />
+                </Suspense>
+            )}
 
             {!hideUi && (
                 <span>
@@ -329,28 +381,34 @@ export function MapViewerContainer({ mapViewer }: MapViewerContainerProps): JSX.
                         <div className="fps-counter content-text">{mapViewer.debugText}</div>
                     </div>
                     <LiveHud mapViewer={mapViewer} />
-                    <WorldMapModal
-                        isOpen={isWorldMapOpen}
-                        onRequestClose={closeWorldMap}
-                        onDoubleClick={onMapClicked}
-                        getPosition={getMapPosition}
-                        loadMapImageUrl={loadMapImageUrl}
-                        getMarkers={getWorldMapMarkers}
-                        onMarkerClick={onWorldMapMarkerClick}
-                    />
+                    {isWorldMapOpen && (
+                        <Suspense fallback={null}>
+                            <LazyWorldMapModal
+                                isOpen={isWorldMapOpen}
+                                onRequestClose={closeWorldMap}
+                                onDoubleClick={onMapClicked}
+                                getPosition={getMapPosition}
+                                loadMapImageUrl={loadMapImageUrl}
+                                getMarkers={getWorldMapMarkers}
+                                onMarkerClick={onWorldMapMarkerClick}
+                            />
+                        </Suspense>
+                    )}
                 </span>
             )}
 
             {!hideUi && isTouchDevice && (
                 <div className="joystick-container left" role="group" aria-label="Move camera">
-                    <Joystick
-                        size={75}
-                        baseColor="radial-gradient(circle, #3e3529, #211d17)"
-                        stickColor="radial-gradient(circle at 40% 30%, #b39b70, #6d593c)"
-                        stickSize={40}
-                        move={mapViewer.inputManager.onPositionJoystickMove}
-                        stop={mapViewer.inputManager.onPositionJoystickStop}
-                    ></Joystick>
+                    <Suspense fallback={null}>
+                        <LazyJoystick
+                            size={75}
+                            baseColor="radial-gradient(circle, #3e3529, #211d17)"
+                            stickColor="radial-gradient(circle at 40% 30%, #b39b70, #6d593c)"
+                            stickSize={40}
+                            move={mapViewer.inputManager.onPositionJoystickMove}
+                            stop={mapViewer.inputManager.onPositionJoystickStop}
+                        />
+                    </Suspense>
                 </div>
             )}
 

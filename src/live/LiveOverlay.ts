@@ -279,13 +279,17 @@ export class LiveOverlay {
         fogDepth: number,
         farLabels: FarPlayerLabel[],
         extra?: OverlayExtra,
+        knownWidth?: number,
+        knownHeight?: number,
+        compact?: boolean,
     ): void {
         const canvas = this.canvas;
-        const width = canvas.clientWidth;
-        const height = canvas.clientHeight;
+        const width = knownWidth ?? canvas.clientWidth;
+        const height = knownHeight ?? canvas.clientHeight;
         if (width <= 0 || height <= 0) {
             return;
         }
+        const isCompact = compact ?? (width < 420 || height < 260);
         const dpr = window.devicePixelRatio || 1;
         const targetW = Math.max(1, Math.round(width * dpr));
         const targetH = Math.max(1, Math.round(height * dpr));
@@ -425,10 +429,10 @@ export class LiveOverlay {
         }
 
         // 3. Nothing to do when the canvas already shows this frame.
-        const drawMarks = !!extra && hasMarkers(controller, npcMarked);
+        const drawMarks = !!extra && hasMarkers(controller, npcMarked, isCompact);
         const key = this.key;
         key.length = 0;
-        frameKey(key, controller, camera, targetW, targetH, maxLevel, drawMarks ? extra : undefined, npcMarked, overlays, farNames);
+        frameKey(key, controller, camera, targetW, targetH, maxLevel, drawMarks ? extra : undefined, npcMarked, overlays, farNames, isCompact);
         if (this.drawn && sameKey(key, this.drawnKey)) {
             this.skipped++;
             return;
@@ -443,7 +447,7 @@ export class LiveOverlay {
 
         // 4. Draw back to front: markers on the ground, names, health bars, hitmarks, then chat on top like the client.
         if (drawMarks) {
-            this.drawMarkers(controller, camera, extra!, maxLevel, width, height, npcMarked);
+            this.drawMarkers(controller, camera, extra!, maxLevel, width, height, npcMarked, isCompact);
         }
         ctx.textAlign = "center";
         ctx.textBaseline = "alphabetic";
@@ -525,6 +529,7 @@ export class LiveOverlay {
         width: number,
         height: number,
         npcMarked: Map<LiveEntity, string>,
+        compact: boolean,
     ): void {
         const ctx = this.ctx;
         const cx = camera.getPosX();
@@ -568,7 +573,9 @@ export class LiveOverlay {
         // No floor limit (Follow Level off) draws every floor, as the entities do.
         const top = Number.isFinite(maxLevel) ? maxLevel : 3;
         ctx.save();
-        ctx.lineWidth = 2;
+        ctx.lineWidth = compact ? 1.25 : 1.5;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
         ctx.textAlign = "center";
         ctx.font = "16px 'OSRS Small', sans-serif";
         // Lines follow the ground: the part within MARKER_DISTANCE of the camera, one point a tile.
@@ -592,6 +599,7 @@ export class LiveOverlay {
             const z1 = seg[3];
             const steps = Math.max(1, Math.round(Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0))));
             ctx.strokeStyle = line.colour;
+            ctx.globalAlpha = compact ? 0.45 : 0.6;
             ctx.beginPath();
             let open = false;
             for (let i = 0; i <= steps; i++) {
@@ -606,11 +614,13 @@ export class LiveOverlay {
                 open = true;
             }
             ctx.stroke();
-            if (line.label) {
+            ctx.globalAlpha = 1;
+            if (line.label && !compact) {
                 const mid = point((x0 + x1) / 2, (z0 + z1) / 2, line.l, this.lineMidPt);
                 if (mid) this.drawText(line.label, mid.x, mid.y - 4, line.colour);
             }
         }
+        ctx.lineWidth = 2;
         for (const t of markers.tiles) {
             if (t.l <= top && near(t.x, t.z)) tile(t.x, t.z, t.l, t.size, t.colour, !!t.fill, t.label);
         }
@@ -654,17 +664,19 @@ export class LiveOverlay {
             ctx.stroke();
             ctx.lineWidth = 2;
         }
-        // Floor item labels: one line a kind of item on the tile, the value from the page's prices, in RuneLite's tiers.
+        // Floor item labels: suppressed in compact/Fleet Wall tiles so items do not obliterate characters;
+        // in full single view, decluttered against the shared occupancy grid and capped per tile (highest value first).
         const state = controller.worldState;
-        if (markers.groundOn && state) {
+        if (markers.groundOn && state && !compact) {
             const counts = this.objCounts;
+            const MAX_LABELS_PER_TILE = 4;
             for (const t of state.objTiles.values()) {
                 if (t.level > top || !near(t.x, t.z, LABEL_DISTANCE)) continue;
                 const center = point(t.x + 0.5, t.z + 0.5, t.level, this.lineMidPt);
                 if (!center) continue;
                 counts.clear();
                 for (const o of t.objs) counts.set(o.id, (counts.get(o.id) ?? 0) + o.count);
-                let y = center.y - 6;
+                const rows: { text: string; colour: string; sortValue: number }[] = [];
                 for (const [id, count] of counts) {
                     const name = extra.objName(id);
                     if (!name) continue;
@@ -672,9 +684,30 @@ export class LiveOverlay {
                     const price = markers.groundPrices.get(lower) ?? (lower === "coins" ? 1 : undefined);
                     const value = price === undefined ? undefined : price * count;
                     if (value !== undefined && value < markers.groundMin) continue;
-                    const text = name + (count > 1 ? " (" + count + ")" : "") + (value !== undefined ? " (" + shortValue(value) + " gp)" : "");
-                    this.drawText(text, center.x, y, value === undefined ? "#ffffff" : groundColour(value));
+                    const text =
+                        name +
+                        (count > 1 ? " (" + count + ")" : "") +
+                        (value !== undefined ? " (" + shortValue(value) + " gp)" : "");
+                    rows.push({
+                        text,
+                        colour: value === undefined ? "#ffffff" : groundColour(value),
+                        sortValue: value ?? -1,
+                    });
+                }
+                if (rows.length > 1) {
+                    rows.sort((a, b) => b.sortValue - a.sortValue);
+                }
+                let y = center.y - 6;
+                let drawnCount = 0;
+                for (let i = 0; i < rows.length && drawnCount < MAX_LABELS_PER_TILE; i++) {
+                    const row = rows[i];
+                    const half = this.measure("plain", row.text) / 2;
+                    if (!this.occupy(center.x - half, y - 12, center.x + half, y + 2, false)) {
+                        continue;
+                    }
+                    this.drawText(row.text, center.x, y, row.colour);
                     y -= 14;
+                    drawnCount++;
                 }
             }
         }
@@ -870,7 +903,7 @@ export class LiveOverlay {
 }
 
 // True when the markers layer has something to draw.
-function hasMarkers(controller: LiveController, npcMarked: Map<LiveEntity, string>): boolean {
+function hasMarkers(controller: LiveController, npcMarked: Map<LiveEntity, string>, compact: boolean): boolean {
     const state = controller.worldState;
     return (
         markers.lines.length > 0 ||
@@ -878,7 +911,7 @@ function hasMarkers(controller: LiveController, npcMarked: Map<LiveEntity, strin
         markers.pies.length > 0 ||
         markers.players.size > 0 ||
         npcMarked.size > 0 ||
-        (markers.groundOn && !!state && state.objTiles.size > 0)
+        (!compact && markers.groundOn && !!state && state.objTiles.size > 0)
     );
 }
 
@@ -895,11 +928,12 @@ function frameKey(
     npcMarked: Map<LiveEntity, string>,
     overlays: OverlayEntity[],
     farNames: FarName[],
+    compact: boolean,
 ): void {
     const world = controller.world;
     const loopCycle = world.loopCycle;
     const fonts = typeof document !== "undefined" && document.fonts ? document.fonts.status : "";
-    key.push(width, height, fonts, markers.version, getNameListVersion());
+    key.push(width, height, fonts, markers.version, getNameListVersion(), compact ? 1 : 0);
     key.push(controller.headIconSprites.length, controller.hitmarkSprites.length);
     if (marks) {
         const m = camera.viewProjMatrix;

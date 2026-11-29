@@ -269,4 +269,34 @@ describe("CacheFiles deduplication, prefetch coordination and range handling", (
             new Uint8Array([5, 6, 7]),
         );
     });
+
+    test("uses fast arrayBuffer() on cache hits and tolerates cache.put quota failures", async () => {
+        const arrayBufferSpy = jest.fn(async () => new Uint8Array([7, 8, 9]).buffer);
+        const bodySpy = jest.fn(() => {
+            throw new Error("should not stream body when arrayBuffer() is available on cache hit");
+        });
+        const cachedResp = {
+            status: 200,
+            headers: { get: () => "3" },
+            arrayBuffer: arrayBufferSpy,
+            body: { getReader: bodySpy },
+        };
+        const store = new Map<string, any>([
+            ["/caches/rs-sdk-289/main_file_cache.dat", cachedResp],
+        ]);
+        const quotaCache = makeMemoryCache(store);
+        (quotaCache.put as jest.Mock).mockRejectedValue(new Error("QuotaExceededError"));
+        (globalThis as any).caches = { open: jest.fn(async () => quotaCache) };
+        (globalThis as any).fetch = jest.fn(async () => makeStreamResponse(new Uint8Array([1, 2]), 200));
+
+        const res = await CacheFiles.fetchDat("/caches/rs-sdk-289/", "rs-sdk-289");
+        expect(arrayBufferSpy).toHaveBeenCalledTimes(1);
+        expect(bodySpy).not.toHaveBeenCalled();
+        expect(new Uint8Array(res.files.get("main_file_cache.dat")!)).toEqual(
+            new Uint8Array([7, 8, 9]),
+        );
+        expect(new Uint8Array(res.files.get("main_file_cache.idx0")!)).toEqual(
+            new Uint8Array([1, 2]),
+        );
+    });
 });

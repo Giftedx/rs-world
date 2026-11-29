@@ -150,3 +150,71 @@ test("a far player's name that moves redraws", () => {
     overlay.draw(live, camera, ground, 3, 64, 8, far);
     expect(overlay.painted).toBe(2);
 });
+
+test("knownWidth/knownHeight avoid reading canvas layout properties", () => {
+    const live = controller([player(1, "Alice", 3200, 3200)]);
+    const camera = followCamera();
+    const widthGetter = jest.fn(() => 800);
+    const heightGetter = jest.fn(() => 600);
+    Object.defineProperty(overlay.canvas, "clientWidth", { configurable: true, get: widthGetter });
+    Object.defineProperty(overlay.canvas, "clientHeight", { configurable: true, get: heightGetter });
+
+    overlay.draw(live, camera, ground, 3, 64, 8, [], undefined, 800, 600);
+    expect(overlay.painted).toBe(1);
+    expect(widthGetter).not.toHaveBeenCalled();
+    expect(heightGetter).not.toHaveBeenCalled();
+});
+
+test("compact mode suppresses floor item labels while full view declutters and caps them per tile", () => {
+    markers.setOverlay({ ground: { prices: { bones: 10, "rune scimitar": 15000, coins: 1 }, min: 0 } });
+    try {
+        const worldState = {
+            objVersion: 1,
+            objTiles: new Map([
+                [
+                    1,
+                    {
+                        x: 3200,
+                        z: 3200,
+                        level: 0,
+                        objs: [
+                            { id: 1, count: 1 },
+                            { id: 2, count: 1 },
+                            { id: 3, count: 500 },
+                            { id: 4, count: 1 },
+                            { id: 5, count: 1 },
+                        ],
+                    },
+                ],
+            ]),
+        };
+        const names: Record<number, string> = {
+            1: "Bones",
+            2: "Rune scimitar",
+            3: "Coins",
+            4: "Raw chicken",
+            5: "Feather",
+        };
+        const live = { ...controller([]), worldState };
+        const extra = {
+            groundAt: () => 0,
+            objName: (id: number) => names[id],
+            groundVersion: () => 1,
+        };
+        const camera = followCamera();
+
+        // Compact wall pane: zero ground-item fillText calls.
+        calls.length = 0;
+        overlay.draw(live, camera, ground, 3, 64, 8, [], extra, 360, 220, true);
+        expect(calls.filter((c) => c === "fillText").length).toBe(0);
+
+        // Full single view: draws up to 4 item labels (2 fillText per label = shadow + fill => <= 8 calls).
+        calls.length = 0;
+        overlay.draw(live, camera, ground, 3, 64, 8, [], extra, 800, 600, false);
+        const textCalls = calls.filter((c) => c === "fillText").length;
+        expect(textCalls).toBeGreaterThan(0);
+        expect(textCalls).toBeLessThanOrEqual(8);
+    } finally {
+        markers.setOverlay({});
+    }
+});

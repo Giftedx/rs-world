@@ -82,7 +82,7 @@ export class InputManager {
     gamepadIndex?: number;
 
     init(element: HTMLElement) {
-        if (!this.element) {
+        if (this.element) {
             this.cleanUp();
         }
         this.element = element;
@@ -301,10 +301,13 @@ export class InputManager {
             }
             this.panX = -1;
             this.panY = -1;
+            this.panMoved = false;
             return;
         }
-        this.dragX = -1;
-        this.dragY = -1;
+        if (event.button === 0) {
+            this.dragX = -1;
+            this.dragY = -1;
+        }
     };
 
     private onMouseLeave = (event: MouseEvent) => {
@@ -389,7 +392,9 @@ export class InputManager {
     };
 
     private onFocusOut = () => {
-        console.log("Focus lost");
+        if (process.env.NODE_ENV === "development") {
+            console.log("Focus lost");
+        }
         this.keys.clear();
         this.resetMouse();
     };
@@ -401,6 +406,10 @@ export class InputManager {
         this.dragY = -1;
         this.panX = -1;
         this.panY = -1;
+        this.panMoved = false;
+        this.pinchDistance = -1;
+        this.pinchStartDistance = -1;
+        this.twoFingerIntent = "pan";
     }
 
     onFrameEnd() {

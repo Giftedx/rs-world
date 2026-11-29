@@ -5,17 +5,25 @@ const createBzip2Module = require("@foxglove/wasm-bz2/wasm/module");
 const wasmBzipUrl: string = require("@foxglove/wasm-bz2/wasm/module.wasm");
 
 async function compileBzip2Module(): Promise<WebAssembly.Module> {
-    const responsePromise = fetch(wasmBzipUrl, { credentials: "same-origin" });
+    const response = await fetch(wasmBzipUrl, { credentials: "same-origin" });
+    if (!response.ok) {
+        throw new Error(`Failed loading bzip2 wasm (${response.status})`);
+    }
     if (typeof WebAssembly.compileStreaming === "function") {
         try {
-            return await WebAssembly.compileStreaming(responsePromise);
+            // Clone before streaming compile so an arrayBuffer fallback still has an unread body on MIME mismatch.
+            const streamTarget = typeof response.clone === "function" ? response.clone() : response;
+            return await WebAssembly.compileStreaming(Promise.resolve(streamTarget));
         } catch {
             // Fall back to ArrayBuffer compile if server Content-Type is not application/wasm.
         }
     }
-    const response = await responsePromise;
-    if (!response.ok) {
-        throw new Error(`Failed loading bzip2 wasm (${response.status})`);
+    if (response.bodyUsed) {
+        const retry = await fetch(wasmBzipUrl, { credentials: "same-origin" });
+        if (!retry.ok) {
+            throw new Error(`Failed loading bzip2 wasm (${retry.status})`);
+        }
+        return await WebAssembly.compile(await retry.arrayBuffer());
     }
     return await WebAssembly.compile(await response.arrayBuffer());
 }

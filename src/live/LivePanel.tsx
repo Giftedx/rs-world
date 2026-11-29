@@ -7,13 +7,24 @@ import "./LivePanel.css";
 const PAGE_SIZE = 50;
 const LOAD_MORE_MARGIN = 100;
 
-function useLiveVersion(mapViewer: MapViewer): void {
+function useLiveVersion(mapViewer: MapViewer, listShown: boolean): void {
     const [, setVersion] = useState(0);
     useEffect(() => {
-        // The feed updates every tick; re-render at most 4x a second.
-        const id = setInterval(() => setVersion(mapViewer.live?.version ?? 0), 250);
+        // While visible, re-render at most 4x a second on feed updates. While hidden (e.g. dashboard
+        // ?client=1), only re-render when live/follow presence changes so the bridge's Stop button
+        // stays in sync without ticking React 4x/s.
+        const read = () =>
+            listShown
+                ? mapViewer.live?.version ?? 0
+                : mapViewer.live
+                  ? mapViewer.live.followName
+                      ? 2
+                      : 1
+                  : 0;
+        setVersion(read());
+        const id = setInterval(() => setVersion(read()), 250);
         return () => clearInterval(id);
-    }, [mapViewer]);
+    }, [mapViewer, listShown]);
 }
 
 function formatHost(url: string): string {
@@ -33,7 +44,7 @@ export function LivePanel({
     mapViewer: MapViewer;
     listShown?: boolean;
 }): JSX.Element | null {
-    useLiveVersion(mapViewer);
+    useLiveVersion(mapViewer, listShown);
     const live = mapViewer.live;
     const [search, setSearch] = useState(live?.playerFilter ?? "");
     const [shownCount, setShownCount] = useState(PAGE_SIZE);

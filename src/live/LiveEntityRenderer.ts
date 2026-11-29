@@ -181,6 +181,8 @@ export class LiveEntityRenderer {
     private order: LiveEntity[] = [];
     private orderDistance: Float64Array = new Float64Array(256);
     private orderIndex: Uint32Array = new Uint32Array(256);
+    private readonly compareOrderDistance = (a: number, b: number): number =>
+        this.orderDistance[a] - this.orderDistance[b];
 
     constructor(
         readonly app: PicoApp,
@@ -218,12 +220,16 @@ export class LiveEntityRenderer {
         order.length = 0;
         if (this.showPlayers) {
             for (const player of this.world.players.values()) {
-                order.push(player);
+                if (player.level <= maxLevel) {
+                    order.push(player);
+                }
             }
         }
         if (this.showNpcs) {
             for (const npc of this.world.npcs.values()) {
-                order.push(npc);
+                if (npc.level <= maxLevel) {
+                    order.push(npc);
+                }
             }
         }
         const count = order.length;
@@ -238,7 +244,7 @@ export class LiveEntityRenderer {
             distance[i] = dx * dx + dz * dz;
             this.orderIndex[i] = i;
         }
-        const index = this.orderIndex.subarray(0, count).sort((a, b) => distance[a] - distance[b]);
+        const index = this.orderIndex.subarray(0, count).sort(this.compareOrderDistance);
         for (let i = 0; i < count; i++) {
             this.addEntity(order[index[i]], maxLevel);
         }
@@ -550,7 +556,9 @@ export class LiveEntityRenderer {
             if (this.isOutOfRange(draw.x, draw.z, renderDistance)) {
                 continue;
             }
-            const page = this.requestPage(draw.key, { kind: "obj", obj: draw.model }, -1);
+            const page =
+                this.pageOf(draw.key) ??
+                this.requestPage(draw.key, { kind: "obj", obj: draw.model }, -1);
             if (page) {
                 const { x, y, z } = draw;
                 this.pushItem(page, 0, x, y, z, 0, 0, draw.plane, draw.id, InteractType.OBJ);

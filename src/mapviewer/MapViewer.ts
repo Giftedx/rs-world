@@ -22,7 +22,11 @@ import {
 import { MultiPane, MultiView } from "../live/MultiView";
 import { WorldState } from "../live/WorldState";
 import {
+    CLIENT,
+    CLIENT_FOLLOW_PITCH,
     EMBED,
+    EMBED_FOLLOW_PITCH,
+    isFloor,
     paneMessageName,
     postMultiLayout,
     postMultiPick,
@@ -756,6 +760,37 @@ export class MapViewer {
     }
 
     /**
+     * Exits follow mode and moves the free camera to frame tile (x, z), optionally setting the drawn floor.
+     */
+    panTo(x: number, z: number, level?: number): void {
+        if (!Number.isFinite(x) || !Number.isFinite(z) || x < 0 || x >= 16384 || z < 0 || z >= 16384) {
+            return;
+        }
+        this.live?.unfollow(false);
+        const targetLevel = isFloor(level) ? level : 0;
+        if (isFloor(level)) {
+            this.renderer.setFloorLimit(level);
+        }
+        const groundY = this.renderer.getTileGroundY?.(
+            targetLevel,
+            Math.round(x * 128),
+            Math.round(z * 128),
+        );
+        const targetY = ((groundY ?? -targetLevel * 240) - 96) / 128;
+        const pitch = EMBED ? EMBED_FOLLOW_PITCH : CLIENT ? CLIENT_FOLLOW_PITCH : -245;
+        const distance = EMBED ? 20 : CLIENT ? 10 : 14;
+        const yawRad = ((this.camera.yaw - 1024) * Math.PI) / 1024;
+        const pitchRad = (pitch * Math.PI) / 1024;
+        this.camera.pitch = pitch;
+        this.camera.pos[0] = x + Math.cos(pitchRad) * Math.sin(yawRad) * distance;
+        this.camera.pos[1] = targetY + Math.sin(pitchRad) * distance;
+        this.camera.pos[2] = z + Math.cos(pitchRad) * Math.cos(yawRad) * distance;
+        this.camera.updated = true;
+        this.camera.updatedPosition = true;
+        this.updateSearchParams();
+    }
+
+    /**
      * Sets the camera position to a new arbitrary position
      * @param newView Any of the items you want to move: Position, pitch, yaw
      */
@@ -878,16 +913,20 @@ export class MapViewer {
             URL.revokeObjectURL(old);
         }
         if (cache) {
-            fetch(url).then((resp) => {
-                if (resp.ok) {
-                    const request = new Request(MapViewer.getCachedMapImageUrl(mapX, mapY), {
-                        headers: {
-                            "RS-Cache-Name": this.loadedCache.info.name,
-                        },
-                    });
-                    this.mapImageCache.put(request, resp);
-                }
-            });
+            fetch(url)
+                .then((resp) => {
+                    if (resp.ok) {
+                        const request = new Request(MapViewer.getCachedMapImageUrl(mapX, mapY), {
+                            headers: {
+                                "RS-Cache-Name": this.loadedCache.info.name,
+                            },
+                        });
+                        return this.mapImageCache.put(request, resp);
+                    }
+                })
+                .catch(() => {
+                    // Best-effort map image caching (storage quota or private mode may reject writes).
+                });
         }
         urls.set(mapId, url);
     }

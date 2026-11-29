@@ -1,8 +1,7 @@
 import { EMBED, FIRST_MAX_LEVEL, SQUARE_CACHE, postMultiStatus } from "../../live/embed";
 import Denque from "denque";
 import { vec2, vec4 } from "gl-matrix";
-import { folder } from "leva";
-import { Schema } from "leva/dist/declarations/src/types";
+import type { Schema } from "leva/dist/declarations/src/types";
 import {
     DrawCall,
     Framebuffer,
@@ -293,7 +292,9 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
 
         this.initTextures();
 
-        console.log("Renderer init");
+        if (process.env.NODE_ENV === "development") {
+            console.log("Renderer init");
+        }
     }
 
     async initShaders(): Promise<Program[]> {
@@ -395,7 +396,9 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
         if (this.app) {
             this.initTextures();
         }
-        console.log("Renderer initCache", this.app);
+        if (process.env.NODE_ENV === "development") {
+            console.log("Renderer initCache", this.app);
+        }
     }
 
     initTextures(): void {
@@ -410,7 +413,9 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
         this.initTextureArray();
         this.initMaterialsTexture();
 
-        console.log("init textures", this.textureIds, allTextureIds.length);
+        if (process.env.NODE_ENV === "development") {
+            console.log("init textures", this.textureIds, allTextureIds.length);
+        }
     }
 
     initTextureArray() {
@@ -420,7 +425,9 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
         }
         this.loadedTextureIds.clear();
 
-        console.time("load textures");
+        if (process.env.NODE_ENV === "development") {
+            console.time("load textures");
+        }
 
         const pixelCount = TEXTURE_SIZE * TEXTURE_SIZE;
 
@@ -465,7 +472,9 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
 
         this.updateTextureFiltering();
 
-        console.timeEnd("load textures");
+        if (process.env.NODE_ENV === "development") {
+            console.timeEnd("load textures");
+        }
     }
 
     updateTextureFiltering(): void {
@@ -585,7 +594,21 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
         });
     }
 
-    getControls(): Schema {
+    getControls(folderFn?: (schema: Schema, opts?: { collapsed?: boolean }) => any): Schema {
+        const aaControls: Schema = {
+            MSAA: {
+                value: this.msaaEnabled,
+                onChange: (v: boolean) => {
+                    this.setMsaa(v);
+                },
+            },
+            FXAA: {
+                value: this.fxaaEnabled,
+                onChange: (v: boolean) => {
+                    this.setFxaa(v);
+                },
+            },
+        };
         return {
             "Max Level": {
                 value: this.manualMaxLevel,
@@ -665,23 +688,7 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
                     this.updateTextureFiltering();
                 },
             },
-            "Anti-Aliasing": folder(
-                {
-                    MSAA: {
-                        value: this.msaaEnabled,
-                        onChange: (v: boolean) => {
-                            this.setMsaa(v);
-                        },
-                    },
-                    FXAA: {
-                        value: this.fxaaEnabled,
-                        onChange: (v: boolean) => {
-                            this.setFxaa(v);
-                        },
-                    },
-                },
-                { collapsed: true },
-            ),
+            "Anti-Aliasing": folderFn ? folderFn(aaControls, { collapsed: true }) : aaControls,
         };
     }
 
@@ -1042,7 +1049,7 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
         this.gl.readBuffer(PicoGL.COLOR_ATTACHMENT0);
         this.app.blitFramebuffer(PicoGL.COLOR_BUFFER_BIT);
 
-        if (!inputManager.isPointerLock()) {
+        if (!EMBED && !inputManager.isPointerLock()) {
             const mouseX = inputManager.mouseX;
             const mouseY = inputManager.mouseY;
             if (mouseX !== -1 && mouseY !== -1) {
@@ -1482,7 +1489,12 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
             liveRenderer.world = active.live.world;
         }
 
-        const status = multi.updateStatus(this.getLiveGroundY, false, this.canShowMultiPane);
+        const status = multi.updateStatus(
+            this.getLiveGroundY,
+            false,
+            this.canShowMultiPane,
+            this.canShowMultiTile,
+        );
         if (status) {
             postMultiStatus(status);
         }
@@ -1530,6 +1542,7 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
         }
 
         // While panes move, each name overlay is its last picture, scaled with its frame.
+        const compactOverlay = paneCount > 1;
         for (let i = 0; i < paneCount && !multi.animating; i++) {
             const pane = panes[i];
             pane.overlay.draw(
@@ -1541,6 +1554,9 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
                 fogDepth,
                 pane.farLabels,
                 this.overlayExtra,
+                pane.box.w || pane.rect.w,
+                pane.box.h || pane.rect.h,
+                compactOverlay,
             );
         }
         if (this.pendingCaptures.length > 0 && window.parent !== window) {
@@ -1644,6 +1660,13 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
 
     private canShowMultiPane = (e: LiveEntity): boolean => {
         return this.mapManager.canRenderAt(e.x >> 7, e.z >> 7);
+    };
+
+    private canShowMultiTile = (tileX: number, tileZ: number, level: number): boolean => {
+        return (
+            this.mapManager.canRenderAt(tileX, tileZ) &&
+            this.getTileGroundY(level, tileX * 128 + 64, tileZ * 128 + 64) !== undefined
+        );
     };
 
     // Steps the live world and keeps the entity renderer bound to the current controller.
@@ -2280,6 +2303,11 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
         this.multiOverlays.length = 0;
         this.hoveredMapIds.clear();
         this.closestInteractIndices.clear();
+        if (this.gl) {
+            for (const interaction of this.interactions) {
+                interaction.delete(this.gl);
+            }
+        }
         this.mapViewer.workerPool.resetLoader(this.dataLoader);
 
         this.quadArray?.delete();
@@ -2336,6 +2364,8 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
             }
             this.shadersPromise = undefined;
         }
-        console.log("Renderer cleaned up");
+        if (process.env.NODE_ENV === "development") {
+            console.log("Renderer cleaned up");
+        }
     }
 }

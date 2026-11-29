@@ -105,7 +105,7 @@ export class Camera {
             mat4.perspective(
                 this.projectionMatrix,
                 this.fov * DEGREES_TO_RADIANS,
-                width / height,
+                Math.max(width, 1) / Math.max(height, 1),
                 0.1,
                 1024.0 * 4,
             );

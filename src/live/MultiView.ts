@@ -242,6 +242,7 @@ export class MultiView {
     private downX = 0;
     private downY = 0;
     private downPane = -1;
+    private downPointerId: number | null = null;
 
     constructor(
         // An embedding page owns the panes: no selection, a click only reports the pane.
@@ -261,9 +262,16 @@ export class MultiView {
     }
 
     private readonly onDown = (e: PointerEvent) => {
+        // Ignore secondary touches so a pinch/two-finger gesture does not hijack click tracking.
+        if (e.isPrimary === false) {
+            this.downPane = -1;
+            this.downPointerId = null;
+            return;
+        }
         this.downX = e.clientX;
         this.downY = e.clientY;
         this.downPane = e.button === 0 ? this.paneUnder(e) : -1;
+        this.downPointerId = this.downPane !== -1 && typeof e.pointerId === "number" ? e.pointerId : null;
         if (!this.embedded) {
             // Clicking in a pane selects it; keys, drag, wheel, the Live panel and click menus
             // then act on that pane.
@@ -272,8 +280,12 @@ export class MultiView {
     };
 
     private readonly onUp = (e: PointerEvent) => {
+        if (this.downPointerId !== null && typeof e.pointerId === "number" && e.pointerId !== this.downPointerId) {
+            return;
+        }
         const index = this.downPane;
         this.downPane = -1;
+        this.downPointerId = null;
         if (
             index === -1 ||
             index !== this.paneUnder(e) ||
@@ -285,6 +297,11 @@ export class MultiView {
         if (pane) {
             this.onPick(pane, index);
         }
+    };
+
+    private readonly onCancel = () => {
+        this.downPane = -1;
+        this.downPointerId = null;
     };
 
     private readonly onWheel = (e: WheelEvent) => {
@@ -409,6 +426,7 @@ export class MultiView {
             this.canvas = canvas;
             canvas.addEventListener("pointerdown", this.onDown, { capture: true });
             canvas.addEventListener("pointerup", this.onUp, { capture: true });
+            canvas.addEventListener("pointercancel", this.onCancel, { capture: true });
             canvas.addEventListener("wheel", this.onWheel, { capture: true, passive: true });
             canvas.addEventListener("dblclick", this.onDouble, { capture: true });
         }
@@ -420,8 +438,11 @@ export class MultiView {
     private unlisten(): void {
         this.canvas?.removeEventListener("pointerdown", this.onDown, { capture: true });
         this.canvas?.removeEventListener("pointerup", this.onUp, { capture: true });
+        this.canvas?.removeEventListener("pointercancel", this.onCancel, { capture: true });
         this.canvas?.removeEventListener("wheel", this.onWheel, { capture: true });
         this.canvas?.removeEventListener("dblclick", this.onDouble, { capture: true });
+        this.downPane = -1;
+        this.downPointerId = null;
         this.canvas = undefined;
     }
 
@@ -650,6 +671,7 @@ export class MultiView {
         getGroundY: (e: LiveEntity) => number | undefined,
         force?: boolean,
         canShow?: (e: LiveEntity, pane: MultiPane) => boolean,
+        canShowTile?: (tileX: number, tileZ: number, level: number) => boolean,
     ): MultiStatus | undefined {
         const now = performance.now();
         const status: MultiStatus = { names: [], shown: [], offline: [] };
@@ -661,24 +683,36 @@ export class MultiView {
 
             let state: PaneState = "";
             if (asked) {
+                const hasRect = pane.rect.w > 0 && pane.rect.h > 0;
                 const renderReady = followed
                     ? getGroundY(followed) !== undefined &&
                       (!canShow || canShow(followed, pane)) &&
-                      pane.rect.w > 0 &&
-                      pane.rect.h > 0
+                      hasRect
                     : false;
                 if (renderReady) {
                     state = "shown";
                 } else if (name && !followed && pane.live.world.rosterTick !== -1) {
                     const key = name.toLowerCase();
-                    const online = pane.live.world.rosterPlayers.some(
+                    const rosterEntry = pane.live.world.rosterPlayers.find(
                         (r) => r[1].toLowerCase() === key,
                     );
-                    state = online ? "finding" : "offline";
+                    if (!rosterEntry) {
+                        state = "offline";
+                    } else if (
+                        hasRect &&
+                        pane.live.followName &&
+                        canShowTile?.(rosterEntry[2], rosterEntry[3], rosterEntry[4])
+                    ) {
+                        // The 3D scene around the followed player's roster tile is already rendered
+                        // (e.g. while they transit a ladder/teleport between live feed ticks).
+                        state = "shown";
+                    } else {
+                        state = "finding";
+                    }
                     // Recover follow for chromeless/embedded multi-view (including ?client=1 Wall)
                     // once a previously missing player enters the roster.
                     if (
-                        online &&
+                        rosterEntry &&
                         (this.embedded || !this.chrome) &&
                         !pane.live.followName &&
                         !pane.live.pendingFollow
