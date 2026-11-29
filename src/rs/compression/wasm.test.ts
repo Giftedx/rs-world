@@ -71,4 +71,64 @@ describe("WASM initialization deduplication", () => {
         await Bzip2.initWasm(fakeModule);
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
+
+    test("Bzip2.initWasm clones response before compileStreaming so MIME fallback succeeds without re-fetching", async () => {
+        const fakeModule = Object.create(WebAssembly.Module.prototype);
+        const makeResp = () => {
+            let used = false;
+            return {
+                ok: true,
+                status: 200,
+                get bodyUsed() {
+                    return used;
+                },
+                clone() {
+                    return makeResp();
+                },
+                async arrayBuffer() {
+                    if (used) throw new TypeError("body stream already read");
+                    used = true;
+                    return new ArrayBuffer(8);
+                },
+            };
+        };
+        const fetchMock = jest.fn(async () => makeResp());
+        (globalThis as any).fetch = fetchMock;
+        (WebAssembly as any).compileStreaming = jest.fn(async (respPromise: Promise<any>) => {
+            const r = await respPromise;
+            await r.arrayBuffer();
+            throw new TypeError("Incorrect response MIME type");
+        });
+        WebAssembly.compile = jest.fn(async () => fakeModule);
+        WebAssembly.instantiate = jest.fn(async () => ({
+            exports: {
+                memory: new WebAssembly.Memory({ initial: 1 }),
+                __wasm_call_ctors() {},
+                __indirect_function_table: new WebAssembly.Table({ initial: 0, element: "anyfunc" }),
+            },
+        }) as any);
+
+        let Bzip2!: typeof import("./Bzip2").Bzip2;
+        jest.isolateModules(() => {
+            jest.doMock("@foxglove/wasm-bz2", () => ({
+                __esModule: true,
+                default: class {
+                    constructor(public module: any) {}
+                },
+            }));
+            jest.doMock("@foxglove/wasm-bz2/wasm/module", () => ({
+                __esModule: true,
+                default: async (cfg: any) => {
+                    cfg.instantiateWasm({}, () => {});
+                    return { decompress: jest.fn() };
+                },
+            }));
+            Bzip2 = require("./Bzip2").Bzip2;
+        });
+
+        await Bzip2.initWasm();
+        expect(Bzip2.wasmModule).toBe(fakeModule);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(WebAssembly.compile).toHaveBeenCalledTimes(1);
+    });
 });

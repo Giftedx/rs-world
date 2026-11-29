@@ -66,9 +66,6 @@ export const MapViewerControls = memo(
                 }
 
                 switch (e.key) {
-                    case "F1":
-                        setHideUi((v) => !v);
-                        break;
                     case "F2":
                         setCameraRunning((v) => !v);
                         break;
@@ -77,16 +74,6 @@ export const MapViewerControls = memo(
                         break;
                     case "F4":
                         removeLastPoint();
-                        break;
-                    case "[":
-                    case "]":
-                        // Previous/next player, unless typing in the search box.
-                        if (!(e.target instanceof HTMLInputElement)) {
-                            mapViewer.live?.followAdjacent(
-                                e.key === "]" ? 1 : -1,
-                                mapViewer.camera,
-                            );
-                        }
                         break;
                 }
             }
@@ -247,7 +234,7 @@ export const MapViewerControls = memo(
                                 renderer.fpsLimit = v;
                             },
                         },
-                        ...renderer.getControls(),
+                        ...renderer.getControls(folder),
                     },
                     { collapsed: true },
                 ),
@@ -277,6 +264,8 @@ export const MapViewerControls = memo(
         );
     },
 );
+
+export default MapViewerControls;
 
 function createCameraControls(mapViewer: MapViewer): Schema {
     if (mapViewer.camera.projectionType === ProjectionType.PERSPECTIVE) {

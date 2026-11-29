@@ -122,4 +122,70 @@ describe("native ?client=1 dashboard camera defaults", () => {
             window.removeEventListener("atlasCameraReleased", onRelease);
         }
     });
+
+    test("Camera.update guards zero height against NaN projection matrices", () => {
+        const { Camera } = loadModules("?client=1");
+        const camera = new Camera(3200, -10, 3200, -245, 0);
+        camera.update(800, 0);
+        for (let i = 0; i < 16; i++) {
+            expect(Number.isFinite(camera.projectionMatrix[i])).toBe(true);
+            expect(Number.isFinite(camera.viewProjMatrix[i])).toBe(true);
+        }
+    });
+
+    test("MapViewer.panTo unfollows, sets optional floor limit, frames target tile, and rejects invalid coords", () => {
+        window.history.replaceState({}, "", "/?client=1");
+        let Camera!: typeof import("../mapviewer/Camera").Camera;
+        let MapViewer!: typeof import("../mapviewer/MapViewer").MapViewer;
+        jest.isolateModules(() => {
+            jest.doMock("../rs/compression/Gzip", () => ({
+                Gzip: { initWasm: () => Promise.resolve(), wasmModule: undefined },
+            }));
+            jest.doMock("../rs/compression/Bzip2", () => ({
+                Bzip2: { initWasm: () => Promise.resolve(), wasmModule: undefined },
+            }));
+            jest.doMock("../util/DeviceUtil", () => ({
+                isTouchDevice: false,
+                isMobileDevice: false,
+                isSharedMemorySupported: false,
+                isWallpaperEngine: false,
+                isWebGL2Supported: true,
+                pixelRatio: 1,
+            }));
+            jest.doMock("../mapviewer/webgl/WebGLMapViewerRenderer", () => ({
+                WebGLMapViewerRenderer: class {},
+            }));
+            Camera = require("../mapviewer/Camera").Camera;
+            MapViewer = require("../mapviewer/MapViewer").MapViewer;
+        });
+        const camera = new Camera(3200, -10, 3200, -185, 0);
+        const unfollow = jest.fn();
+        const setFloorLimit = jest.fn();
+        const updateSearchParams = jest.fn();
+        const viewerStub = {
+            camera,
+            live: { unfollow },
+            renderer: {
+                setFloorLimit,
+                getTileGroundY: jest.fn(() => -256),
+            },
+            updateSearchParams,
+        };
+
+        // Invalid coordinates are ignored.
+        MapViewer.prototype.panTo.call(viewerStub as any, -5, 3200, 1);
+        MapViewer.prototype.panTo.call(viewerStub as any, NaN, 3200);
+        expect(unfollow).not.toHaveBeenCalled();
+        expect(setFloorLimit).not.toHaveBeenCalled();
+
+        // Valid panTo exits follow mode, sets floor limit, frames (3090, 3490), and updates URL params.
+        MapViewer.prototype.panTo.call(viewerStub as any, 3090, 3490, 2);
+        expect(unfollow).toHaveBeenCalledWith(false);
+        expect(setFloorLimit).toHaveBeenCalledWith(2);
+        expect(camera.pitch).toBe(-245);
+        expect(camera.updated).toBe(true);
+        expect(camera.updatedPosition).toBe(true);
+        expect(Math.hypot(camera.pos[0] - 3090, camera.pos[2] - 3490)).toBeLessThan(12);
+        expect(updateSearchParams).toHaveBeenCalledTimes(1);
+    });
 });

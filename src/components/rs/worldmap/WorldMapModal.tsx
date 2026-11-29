@@ -27,3 +27,5 @@ export function WorldMapModal(props: Props) {
         </Modal>
     );
 }
+
+export default WorldMapModal;

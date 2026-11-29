@@ -93,7 +93,9 @@ export class MapManager<T extends MapSquare> {
                 this.invalidMapIds.add(getMapSquareId(x, y));
             }
         }
-        console.log("Invalid map count", this.invalidMapIds.size);
+        if (process.env.NODE_ENV === "development") {
+            console.log("Invalid map count", this.invalidMapIds.size);
+        }
     }
 
     isMapVisible(camera: Camera, mapX: number, mapY: number): boolean {

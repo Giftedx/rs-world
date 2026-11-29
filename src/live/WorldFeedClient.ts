@@ -56,12 +56,18 @@ export class WorldFeedClient {
         if (typeof document !== "undefined") {
             document.addEventListener("visibilitychange", this.onVisibilityChange);
         }
+        if (typeof window !== "undefined") {
+            window.addEventListener("online", this.onOnline);
+        }
         this.open();
     }
 
     close(): void {
         if (typeof document !== "undefined") {
             document.removeEventListener("visibilitychange", this.onVisibilityChange);
+        }
+        if (typeof window !== "undefined") {
+            window.removeEventListener("online", this.onOnline);
         }
         this.stopped = true;
         clearTimeout(this.reconnectTimer);
@@ -116,8 +122,24 @@ export class WorldFeedClient {
     private onVisibilityChange = (): void => {
         // A hidden page subscribes to nothing, so the silence before it is shown again does not count.
         this.lastDataAt = Date.now();
+        if (!this.hidden && !this.stopped && !this.ws) {
+            // Wake immediately instead of waiting out a backoff timer accumulated while hidden.
+            clearTimeout(this.reconnectTimer);
+            this.reconnectDelay = INITIAL_RECONNECT_DELAY_MS;
+            this.open();
+            return;
+        }
         this.sendArea();
         this.sendRoster();
+    };
+
+    private onOnline = (): void => {
+        if (this.stopped || this.ws) {
+            return;
+        }
+        clearTimeout(this.reconnectTimer);
+        this.reconnectDelay = INITIAL_RECONNECT_DELAY_MS;
+        this.open();
     };
 
     // True when an open socket that streams an area has sent nothing for SILENT_FEED_MS.
@@ -185,9 +207,10 @@ export class WorldFeedClient {
         };
 
         ws.onmessage = (event) => {
-            if (this.ws === ws) {
-                this.lastDataAt = Date.now();
+            if (this.ws !== ws) {
+                return;
             }
+            this.lastDataAt = Date.now();
             if (typeof event.data !== "string") {
                 return;
             }
@@ -214,6 +237,9 @@ export class WorldFeedClient {
         };
 
         ws.onerror = () => {
+            if (this.ws !== ws) {
+                return;
+            }
             this.error = "connection error";
         };
 
@@ -238,7 +264,13 @@ export class WorldFeedClient {
             return;
         }
         clearTimeout(this.reconnectTimer);
-        this.reconnectTimer = setTimeout(() => this.open(), this.reconnectDelay);
+        // First retry stays fast and deterministic; subsequent retries add ±15% jitter so multi-view panes do not
+        // hammer the feed server in lockstep after an outage.
+        const delay =
+            this.reconnectDelay > INITIAL_RECONNECT_DELAY_MS
+                ? Math.round(this.reconnectDelay * (0.85 + Math.random() * 0.3))
+                : this.reconnectDelay;
+        this.reconnectTimer = setTimeout(() => this.open(), delay);
         this.reconnectDelay = Math.min(this.reconnectDelay * 2, MAX_RECONNECT_DELAY_MS);
     }
 

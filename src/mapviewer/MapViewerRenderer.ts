@@ -54,7 +54,7 @@ export abstract class MapViewerRenderer<T extends MapSquare = MapSquare> extends
         );
     }
 
-    getControls(): Schema {
+    getControls(folderFn?: (schema: Schema, opts?: { collapsed?: boolean }) => any): Schema {
         return {};
     }
 

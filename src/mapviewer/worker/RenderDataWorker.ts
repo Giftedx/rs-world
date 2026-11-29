@@ -220,7 +220,9 @@ function clearCache(workerState: WorkerState): void {
 
 const worker = {
     initCache(cache: LoadedCache, npcSpawns: NpcSpawn[], wasm?: WorkerWasm) {
-        console.log("init worker", cache.info);
+        if (process.env.NODE_ENV === "development") {
+            console.log("init worker", cache.info);
+        }
         workerStatePromise = initWorker(cache, npcSpawns, wasm);
     },
     initDataLoader<I, D>(dataLoader: RenderDataLoader<I, D>) {

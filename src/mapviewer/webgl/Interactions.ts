@@ -40,9 +40,17 @@ export class Interactions {
         this.readWidth = Math.min(startX + this.interactSize, canvasWidth) - readX;
         this.readHeight = Math.min(startY + this.interactSize, canvasHeight) - readY;
 
-        this.pixelBuf = gl.createBuffer();
-        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pixelBuf);
-        gl.bufferData(gl.PIXEL_PACK_BUFFER, this.interactBuffer.byteLength, gl.STREAM_READ);
+        if (this.readWidth <= 0 || this.readHeight <= 0) {
+            return;
+        }
+
+        if (!this.pixelBuf) {
+            this.pixelBuf = gl.createBuffer();
+            gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pixelBuf);
+            gl.bufferData(gl.PIXEL_PACK_BUFFER, this.interactBuffer.byteLength, gl.STREAM_READ);
+        } else {
+            gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pixelBuf);
+        }
         gl.readPixels(readX, readY, this.readWidth, this.readHeight, PicoGL.RGBA, PicoGL.FLOAT, 0);
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
 
@@ -66,11 +74,13 @@ export class Interactions {
         gl.deleteSync(this.sync);
         this.sync = null;
 
+        if (!this.pixelBuf) {
+            return false;
+        }
+
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pixelBuf);
         gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.interactBuffer);
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-
-        gl.deleteBuffer(this.pixelBuf);
 
         hoveredMapIds.clear();
         closestInteractIndices.clear();
@@ -102,5 +112,16 @@ export class Interactions {
         }
 
         return true;
+    }
+
+    delete(gl: WebGL2RenderingContext): void {
+        if (this.sync) {
+            gl.deleteSync(this.sync);
+            this.sync = null;
+        }
+        if (this.pixelBuf) {
+            gl.deleteBuffer(this.pixelBuf);
+            this.pixelBuf = null;
+        }
     }
 }

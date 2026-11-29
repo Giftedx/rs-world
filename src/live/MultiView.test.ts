@@ -430,4 +430,72 @@ describe("updateStatus and lifecycle", () => {
         expect(panes[1].overlay.canvas.width).toBe(0);
         expect(panes[1].overlay.canvas.height).toBe(0);
     });
+
+    test("secondary touch and pointercancel clear pending pane pick", () => {
+        const picked: string[] = [];
+        const view = new MultiView(true, (pane) => picked.push(pane.asked ?? ""));
+        view.addPane(makePane("Ann"));
+        view.addPane(makePane("Bob"));
+        view.animate = false;
+        const canvas = document.createElement("canvas");
+        const container = document.createElement("div");
+        canvas.getBoundingClientRect = () =>
+            ({ left: 0, top: 0, right: W, bottom: H, width: W, height: H } as DOMRect);
+        container.appendChild(canvas);
+        view.attach(canvas, container);
+        view.layout(W, H, 0);
+
+        const makePtr = (type: string, opts: { clientX: number; clientY: number; isPrimary?: boolean; pointerId?: number }) => {
+            const ev = new MouseEvent(type, { button: 0, clientX: opts.clientX, clientY: opts.clientY }) as any;
+            ev.isPrimary = opts.isPrimary ?? true;
+            ev.pointerId = opts.pointerId ?? 1;
+            return ev;
+        };
+
+        // Primary down then secondary touch cancels pick.
+        canvas.dispatchEvent(makePtr("pointerdown", { clientX: 50, clientY: 50, isPrimary: true, pointerId: 1 }));
+        canvas.dispatchEvent(makePtr("pointerdown", { clientX: 100, clientY: 50, isPrimary: false, pointerId: 2 }));
+        canvas.dispatchEvent(makePtr("pointerup", { clientX: 50, clientY: 50, isPrimary: true, pointerId: 1 }));
+        expect(picked).toEqual([]);
+
+        // pointercancel clears pending pick.
+        canvas.dispatchEvent(makePtr("pointerdown", { clientX: 50, clientY: 50, isPrimary: true, pointerId: 3 }));
+        canvas.dispatchEvent(makePtr("pointercancel", { clientX: 50, clientY: 50, isPrimary: true, pointerId: 3 }));
+        canvas.dispatchEvent(makePtr("pointerup", { clientX: 50, clientY: 50, isPrimary: true, pointerId: 3 }));
+        expect(picked).toEqual([]);
+
+        // Clean primary tap picks the pane.
+        canvas.dispatchEvent(makePtr("pointerdown", { clientX: 50, clientY: 50, isPrimary: true, pointerId: 4 }));
+        canvas.dispatchEvent(makePtr("pointerup", { clientX: 52, clientY: 51, isPrimary: true, pointerId: 4 }));
+        expect(picked).toEqual(["Ann"]);
+
+        view.stop();
+    });
+
+    test("marks an online followed pane shown when its roster tile terrain is already render-ready", () => {
+        const dan = makeStatusPane({
+            asked: "Dan",
+            followName: "Dan",
+            followed: undefined,
+            rosterTick: 5,
+            rosterPlayers: [[7, "Dan", 3180, 3436, 0]],
+        });
+        const view = new MultiView(true, () => {});
+        view.addPane(dan);
+        view.layout(W, H, 0);
+
+        // Before the terrain square is renderable: still finding.
+        const before = view.updateStatus(() => undefined, true, undefined, () => false);
+        expect(before).toEqual({ names: ["Dan"], shown: [], offline: [] });
+
+        // Once the terrain square at their roster tile is render-ready: marked shown (no stuck spinner).
+        const after = view.updateStatus(
+            () => undefined,
+            false,
+            undefined,
+            (tx, tz, lvl) => tx === 3180 && tz === 3436 && lvl === 0,
+        );
+        expect(after).toEqual({ names: ["Dan"], shown: ["Dan"], offline: [] });
+        view.stop();
+    });
 });

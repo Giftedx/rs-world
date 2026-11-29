@@ -33,6 +33,17 @@ export const isTouchDevice = !!(
     navigator.maxTouchPoints || "ontouchstart" in document.documentElement
 );
 
-export const isWebGL2Supported = !!document.createElement("canvas").getContext("webgl2");
+function detectWebGL2Support(): boolean {
+    const canvas = document.createElement("canvas");
+    const gl = canvas.getContext("webgl2");
+    if (!gl) {
+        return false;
+    }
+    // Release the probe context immediately so we do not hold a WebGL context slot until GC.
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return true;
+}
+
+export const isWebGL2Supported = detectWebGL2Support();
 
 export const pixelRatio = window.devicePixelRatio || 1;

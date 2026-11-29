@@ -112,3 +112,53 @@ test("a hidden page subscribes to nothing, so its silence does not drop the sock
     expect(FakeSocket.made[0].closed).toEqual([4000, "No data"]);
     feed.close();
 });
+
+test("late messages and errors from a replaced socket are ignored", () => {
+    const ticks: number[] = [];
+    const h = {
+        ...handlers(),
+        onTick(msg: { k: number }) {
+            ticks.push(msg.k);
+        },
+    };
+    const feed = new WorldFeedClient("ws://feed/worldfeed", h as any);
+    feed.connect();
+    const first = FakeSocket.made[0];
+    first.open();
+
+    feed.reconnect();
+    const second = FakeSocket.made[1];
+    second.open();
+
+    first.onmessage!({ data: JSON.stringify({ t: "tick", k: 999 }) });
+    first.onerror!();
+    expect(ticks).toEqual([]);
+    expect(feed.error).toBeUndefined();
+
+    second.onmessage!({ data: JSON.stringify({ t: "tick", k: 42 }) });
+    expect(ticks).toEqual([42]);
+    feed.close();
+});
+
+test("online event and visibility restore wake a backed-off socket immediately", () => {
+    const feed = new WorldFeedClient("ws://feed/worldfeed", handlers() as any);
+    feed.connect();
+    const first = FakeSocket.made[0];
+    first.onclose?.({ code: 1006, reason: "" });
+    // Advance past first retry, fail second socket so backoff grows beyond 300ms.
+    jest.advanceTimersByTime(300);
+    expect(FakeSocket.made).toHaveLength(2);
+    FakeSocket.made[1].onclose?.({ code: 1006, reason: "" });
+
+    // Network comes back online before backoff expires -> reconnects immediately.
+    window.dispatchEvent(new Event("online"));
+    expect(FakeSocket.made).toHaveLength(3);
+
+    // Fail third socket while hidden, then show tab -> reconnects immediately.
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    FakeSocket.made[2].onclose?.({ code: 1006, reason: "" });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(FakeSocket.made).toHaveLength(4);
+    feed.close();
+});

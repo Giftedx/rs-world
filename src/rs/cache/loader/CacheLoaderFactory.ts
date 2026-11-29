@@ -20,9 +20,20 @@ import { CacheIndex } from "../CacheIndex";
 import { CacheInfo } from "../CacheInfo";
 import { CacheSystem } from "../CacheSystem";
 import { detectCacheType } from "../CacheType";
-import { Dat2CacheLoaderFactory } from "./Dat2CacheLoaderFactory";
 import { DatCacheLoaderFactory } from "./DatCacheLoaderFactory";
 import { LegacyCacheLoaderFactory } from "./LegacyCacheLoaderFactory";
+
+// Guard dat2 loader (procedural textures + skeletal anims) with direct env check so Webpack tree-shakes it in rev-289 builds.
+const Dat2CacheLoaderFactoryCtor:
+    | (new (cacheInfo: CacheInfo, cacheType: "dat2", cacheSystem: CacheSystem) => CacheLoaderFactory)
+    | undefined =
+    process.env.REACT_APP_CACHE_REV === "289"
+        ? undefined
+        : (require("./Dat2CacheLoaderFactory").Dat2CacheLoaderFactory as new (
+              cacheInfo: CacheInfo,
+              cacheType: "dat2",
+              cacheSystem: CacheSystem,
+          ) => CacheLoaderFactory);
 
 export interface CacheLoaderFactory {
     getUnderlayTypeLoader(): FloorTypeLoader;
@@ -70,7 +81,10 @@ export function getCacheLoaderFactory(
         case "dat":
             return new DatCacheLoaderFactory(cacheInfo, cacheType, cacheSystem);
         case "dat2":
-            return new Dat2CacheLoaderFactory(cacheInfo, cacheType, cacheSystem);
+            if (!Dat2CacheLoaderFactoryCtor) {
+                throw new Error("dat2 caches are excluded in single-rev build");
+            }
+            return new Dat2CacheLoaderFactoryCtor(cacheInfo, cacheType, cacheSystem);
     }
     throw new Error("Not implemented");
 }
