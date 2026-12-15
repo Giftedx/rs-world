@@ -82,7 +82,7 @@
     "@types/pako": "^2.0.3",
     "@types/react-modal": "^3.16.0",
     "@types/webfontloader": "^1.6.35",
-    "adm-zip": "^0.5.10",
+    "adm-zip": "^0.6.1",
     "husky": "^8.0.3",
     "json-minimizer-webpack-plugin": "^4.0.0",
     "lint-staged": "^13.2.3",
