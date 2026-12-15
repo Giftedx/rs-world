@@ -76,6 +76,11 @@ export class SkeletalBone {
         this.extractTransformations();
     }
 
+    private static inverseOrIdentity(out: mat4, matrix: mat4): mat4 {
+        // A singular pose has no inverse. Never reuse a previous pose left in the scratch matrix.
+        return mat4.invert(out, matrix) ?? mat4.identity(out);
+    }
+
     extractTransformations(): void {
         const poseCount = this.localMatrices.length;
         this.rotations = new Array(poseCount);
@@ -86,7 +91,7 @@ export class SkeletalBone {
 
         for (let i = 0; i < poseCount; i++) {
             const localMatrix = this.getLocalMatrix(i);
-            mat4.invert(invertedLocalMatrix, localMatrix);
+            SkeletalBone.inverseOrIdentity(invertedLocalMatrix, localMatrix);
 
             this.rotations[i] = vec3.create();
             this.translations[i] = vec3.create();
@@ -123,7 +128,7 @@ export class SkeletalBone {
 
     getInvertedModelMatrix(poseId: number): mat4 {
         if (this.invertedModelMatrices[poseId] === undefined) {
-            this.invertedModelMatrices[poseId] = mat4.invert(
+            this.invertedModelMatrices[poseId] = SkeletalBone.inverseOrIdentity(
                 mat4.create(),
                 this.getModelMatrix(poseId),
             );

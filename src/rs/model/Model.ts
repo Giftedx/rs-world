@@ -16,7 +16,7 @@ export class Model extends Entity {
     static animateOriginY: number = 0;
     static animateOriginZ: number = 0;
 
-    static sketetalTransformMatrix: mat4 = mat4.create();
+    static readonly sketetalTransformMatrix = new Float32Array(16);
     static skeletalScalingMatrix: mat4 = mat4.create();
     static skeletalBoneMatrix: mat4 = mat4.create();
 
