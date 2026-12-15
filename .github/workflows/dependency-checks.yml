@@ -17,6 +17,8 @@ jobs:
           node-version: 22
           cache: yarn
       - run: yarn install --frozen-lockfile --non-interactive
+      - name: Check the patched SockJS transport
+        run: node scripts/check-sockjs.cjs
       - run: yarn test --watchAll=false --runInBand
         env:
           CI: "true"
