@@ -7,6 +7,19 @@ function square(mapX: number, mapY: number, deleted: string[]): MapSquare {
     return { mapX, mapY, canRender: () => true, delete: () => deleted.push(`${mapX},${mapY}`) };
 }
 
+test("multi-view and cleanup reset bounds in place for indexed vectors without fill", () => {
+    const maps = new MapManager<MapSquare>(8, () => {});
+    const bounds = { 0: 1, 1: 2, 2: 3, 3: 4, length: 4, [Symbol.iterator]: Array.prototype.values };
+    maps.renderBounds = bounds;
+    maps.updateMulti([], 1, 32, 1, [[3200, 3200]]);
+    expect(maps.renderBounds).toBe(bounds);
+    expect(Array.from(bounds)).toEqual([-1, -1, -1, -1]);
+    bounds[2] = 7;
+    maps.cleanUp();
+    expect(maps.renderBounds).toBe(bounds);
+    expect(Array.from(bounds)).toEqual([-1, -1, -1, -1]);
+});
+
 test("a square added where one is already loaded deletes the old one", () => {
     const deleted: string[] = [];
     const maps = new MapManager<MapSquare>(8, () => {});

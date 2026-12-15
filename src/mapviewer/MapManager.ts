@@ -380,7 +380,7 @@ export class MapManager<T extends MapSquare> {
         if (key !== this.multiKey) {
             this.multiKey = key;
             // The single view's bounds are stale now: it works them out again when it comes back.
-            this.renderBounds.fill(-1);
+            vec4.set(this.renderBounds, -1, -1, -1, -1);
             this.multiWanted = prioritizeMultiSquares(
                 centers,
                 renderDistance,
@@ -467,7 +467,7 @@ export class MapManager<T extends MapSquare> {
     cleanUp(): void {
         this.multiKey = "";
         this.multiWanted = [];
-        this.renderBounds.fill(-1);
+        vec4.set(this.renderBounds, -1, -1, -1, -1);
         this.clearMaps();
     }
 }
