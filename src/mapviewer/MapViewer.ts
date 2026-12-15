@@ -1,5 +1,5 @@
 import { vec3 } from "gl-matrix";
-import { URLSearchParamsInit } from "react-router-dom";
+import type { URLSearchParamsInit } from "react-router";
 
 import { OsrsMenuEntry } from "../components/rs/menu/OsrsMenu";
 import { LiveController, MAX_AREA_RADIUS, getDefaultFeedUrl } from "../live/LiveController";
