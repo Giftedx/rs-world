@@ -78,31 +78,31 @@ module.exports = {
         },
         plugins: [new ThreadsPlugin()],
     },
-    devServer: {
+    devServer: ({ https, onBeforeSetupMiddleware, onAfterSetupMiddleware, ...config }) => ({
+        ...config,
+        server: https ? { type: "https", options: https === true ? {} : https } : "http",
         headers: {
+            ...config.headers,
             "Cross-Origin-Opener-Policy": "same-origin",
             "Cross-Origin-Embedder-Policy": "require-corp",
         },
         client: {
+            ...config.client,
             overlay: {
                 errors: true,
                 warnings: false,
-                runtimeErrors: (error) => {
-                    if (error instanceof DOMException && error.name === "AbortError") {
-                        return false;
-                    }
-                    return true;
-                },
+                runtimeErrors: (error) =>
+                    !(error instanceof DOMException && error.name === "AbortError"),
             },
         },
-        setupMiddlewares: (middlewares, devServer) => {
-            if (!devServer) {
-                throw new Error("webpack-dev-server is not defined");
-            }
-
+        setupMiddlewares(middlewares, devServer) {
+            // CRA 5 calls close() on exit. webpack-dev-server 5 uses stopCallback().
+            devServer.close ??= devServer.stopCallback.bind(devServer);
+            onBeforeSetupMiddleware(devServer);
             devServer.app.use("/caches", express.static("caches"));
-
+            // Keep CRA's redirects and service worker fallback after webpack's handlers.
+            onAfterSetupMiddleware({ app: { use: (handler) => middlewares.push(handler) } });
             return middlewares;
         },
-    },
+    }),
 };
