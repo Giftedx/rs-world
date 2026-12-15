@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: 22
           cache: yarn
-      - run: yarn install --frozen-lockfile --non-interactive
+      - run: yarn install --frozen-lockfile --non-interactive --network-concurrency 24
       - name: Verify patched glob and legacy file discovery
         run: node scripts/check-glob.cjs
       - name: Check the viewer build tools and local dev server
@@ -26,3 +26,15 @@ jobs:
       - run: yarn test --watchAll=false --runInBand
         env:
           CI: "true"
+      - name: Compile the revision 289 viewer without publishing
+        env:
+          # Match the Pages warning policy. Compiler and type errors still fail the job.
+          CI: "false"
+          REACT_APP_CACHE_REV: "289"
+          REACT_APP_WORLD_FEED_URL: wss://viewer.invalid/worldfeed
+          PUBLIC_URL: /rs-world
+        run: |
+          yarn build
+          test -s build/index.html
+          test -s build/asset-manifest.json
+          grep -Fq '/rs-world/static/js/' build/index.html
