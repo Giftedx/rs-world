@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 
 import { RendererCanvas } from "../components/renderer/RendererCanvas";
 import { OsrsMenu, OsrsMenuProps } from "../components/rs/menu/OsrsMenu";
