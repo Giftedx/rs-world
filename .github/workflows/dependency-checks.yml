@@ -17,6 +17,8 @@ jobs:
           node-version: 22
           cache: yarn
       - run: yarn install --frozen-lockfile --non-interactive
+      - name: Verify patched glob and legacy file discovery
+        run: node scripts/check-glob.cjs
       - name: Check the viewer build tools and local dev server
         run: node scripts/check-build-tools.cjs
       - name: Check the patched SockJS transport
