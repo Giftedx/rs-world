@@ -1,4 +1,3 @@
-import { EMBED, FIRST_MAX_LEVEL, SQUARE_CACHE, postMultiStatus } from "../../live/embed";
 import Denque from "denque";
 import { vec2, vec4 } from "gl-matrix";
 import type { Schema } from "leva/dist/declarations/src/types";
@@ -25,6 +24,7 @@ import { LiveOverlay, OverlayExtra } from "../../live/LiveOverlay";
 import { viewportRect } from "../../live/MultiLayout";
 import { MultiView } from "../../live/MultiView";
 import { WorldStateMaps } from "../../live/WorldStateMaps";
+import { EMBED, FIRST_MAX_LEVEL, SQUARE_CACHE, postMultiStatus } from "../../live/embed";
 import { createTextureArray } from "../../picogl/PicoTexture";
 import { MenuTargetType } from "../../rs/MenuEntry";
 import { Scene } from "../../rs/scene/Scene";
@@ -711,8 +711,15 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
                 loadedTextureIds: this.loadedTextureIds,
             });
 
-            const outcome = !mapData ? "empty" : this.isValidMapData(mapData) ? "loaded" : "invalid";
-            if (this.mapManager.finishLoad(generation, mapX, mapY, outcome) && outcome === "loaded") {
+            const outcome = !mapData
+                ? "empty"
+                : this.isValidMapData(mapData)
+                  ? "loaded"
+                  : "invalid";
+            if (
+                this.mapManager.finishLoad(generation, mapX, mapY, outcome) &&
+                outcome === "loaded"
+            ) {
                 this.mapsToLoad.push(mapData!);
             }
         } catch (err) {
@@ -1034,6 +1041,7 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
         const opaqueNpcPassTime = performance.now() - opaqueNpcPassStart;
 
         this.app.enable(PicoGL.BLEND);
+        this.liveRenderer?.renderPainted(this.textureArray, this.textureMaterials, this.drawBound);
         const transparentPassStart = performance.now();
         this.renderTransparentPass();
         const transparentPassTime = performance.now() - transparentPassStart;
@@ -1106,7 +1114,7 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
         this.flushCaptures([this.liveOverlay.canvas]);
 
         // Load new map squares: as many as fit in the upload budget, at least one per frame.
-        for (const uploadStart = performance.now(); ; ) {
+        for (const uploadStart = performance.now(); ;) {
             const mapData = this.mapsToLoad.shift();
             if (!mapData) {
                 break;
@@ -1347,7 +1355,9 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
             pane.camera.update(viewport.w, viewport.h);
             if (live.hasPlacedTarget() && pane.rect.w > 0 && pane.rect.h > 0) {
                 cameras.push(pane.camera);
-                targets.push(live.getTargetTile() ?? [pane.camera.getPosX(), pane.camera.getPosZ()]);
+                targets.push(
+                    live.getTargetTile() ?? [pane.camera.getPosX(), pane.camera.getPosZ()],
+                );
             } else {
                 hasUnreadyPane = true;
             }
@@ -1476,7 +1486,12 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
                 this.app.disable(PicoGL.BLEND);
                 this.renderOpaquePass();
                 this.renderOpaqueNpcPass(npcDataTextureIndex, npcDataTexture);
-                liveRenderer.render(false, this.textureArray, this.textureMaterials, this.drawBound);
+                liveRenderer.render(
+                    false,
+                    this.textureArray,
+                    this.textureMaterials,
+                    this.drawBound,
+                );
                 this.app.enable(PicoGL.BLEND);
                 this.renderTransparentPass();
                 this.renderTransparentNpcPass(npcDataTextureIndex, npcDataTexture);
@@ -1571,7 +1586,7 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
 
         const uploadBudget = hasUnreadyPane ? MULTI_UPLOAD_BUDGET_MS : SQUARE_UPLOAD_BUDGET_MS;
         // Load new map squares: as many as fit in the upload budget, at least one per frame.
-        for (const uploadStart = performance.now(); ; ) {
+        for (const uploadStart = performance.now(); ;) {
             const mapData = this.mapsToLoad.shift();
             if (!mapData) {
                 break;
@@ -1621,22 +1636,35 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
                 const sx = base.width > 0 ? out.width / base.width : 1;
                 const sy = base.height > 0 ? out.height / base.height : 1;
                 for (const overlay of overlays) {
-                    if (overlay.width === 0 || !overlay.isConnected || overlay.style.display === "none") continue;
+                    if (
+                        overlay.width === 0 ||
+                        !overlay.isConnected ||
+                        overlay.style.display === "none"
+                    )
+                        continue;
                     const r = overlay.getBoundingClientRect();
                     if (r.width > 0 && r.height > 0)
-                        ctx.drawImage(overlay, (r.left - base.left) * sx, (r.top - base.top) * sy, r.width * sx, r.height * sy);
+                        ctx.drawImage(
+                            overlay,
+                            (r.left - base.left) * sx,
+                            (r.top - base.top) * sy,
+                            r.width * sx,
+                            r.height * sy,
+                        );
                 }
                 url = out.toDataURL("image/jpeg", 0.85);
             }
         } catch {
             url = null;
         }
-        for (const { id, origin } of asks) window.parent.postMessage({ viewerCapture: { id, url } }, origin);
+        for (const { id, origin } of asks)
+            window.parent.postMessage({ viewerCapture: { id, url } }, origin);
     }
 
     // The markers layer (LiveOverlay.drawMarkers): the ground height at a fine position on a level, and an item's name.
     overlayExtra: OverlayExtra = {
-        groundAt: (fineX: number, fineZ: number, level: number) => this.liveRenderer?.getGroundHeight(level, fineX, fineZ)?.y,
+        groundAt: (fineX: number, fineZ: number, level: number) =>
+            this.liveRenderer?.getGroundHeight(level, fineX, fineZ)?.y,
         objName: (id: number) => {
             try {
                 const name = this.mapViewer.objTypeLoader.load(id)?.name;
