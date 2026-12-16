@@ -55,19 +55,19 @@ server → {t:'roster', k, p:[[slot, name, x, z, level, combat], ...], npcs}
 
 Entity records carry only what changed:
 
-| Key       | Meaning |
-| --------- | ------- |
-| `f:1`     | First sight. A full record that replaces whatever the viewer had in that slot. |
-| `x z l`   | Tile, on first sight or when moved. |
-| `m`       | Steps this tick, `[walkDir]` or `[walkDir, runDir]`, so the viewer replays the route exactly. |
-| `tp`      | Moved without stepping: `1` = teleport, `2` = jump (never interpolate). |
-| `ap`      | The player's appearance block, base64. These are the exact bytes `player_info` sends, so the viewer decodes them like the client. |
-| `t`       | Npc type (first sight, change_type). |
-| `an sp`   | Anim `[seq, delay]`, spotanim `[id, height, delay]`. |
-| `fe fs`   | Face entity, face fine coord. |
-| `hm hp`   | Hitmarks, health. |
-| `sy ch cc`| Forced text, public chat, chat colour/effect. |
-| `em`      | Exact move (agility, knockback). |
+| Key        | Meaning                                                                                                                           |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `f:1`      | First sight. A full record that replaces whatever the viewer had in that slot.                                                    |
+| `x z l`    | Tile, on first sight or when moved.                                                                                               |
+| `m`        | Steps this tick, `[walkDir]` or `[walkDir, runDir]`, so the viewer replays the route exactly.                                     |
+| `tp`       | Moved without stepping: `1` = teleport, `2` = jump (never interpolate).                                                           |
+| `ap`       | The player's appearance block, base64. These are the exact bytes `player_info` sends, so the viewer decodes them like the client. |
+| `t`        | Npc type (first sight, change_type).                                                                                              |
+| `an sp`    | Anim `[seq, delay]`, spotanim `[id, height, delay]`.                                                                              |
+| `fe fs`    | Face entity, face fine coord.                                                                                                     |
+| `hm hp`    | Hitmarks, health.                                                                                                                 |
+| `sy ch cc` | Forced text, public chat, chat colour/effect.                                                                                     |
+| `em`       | Exact move (agility, knockback).                                                                                                  |
 
 Positions are absolute. Steps come with the resulting tile, so a viewer that disagrees (missed ticks)
 recovers on its own. Player identity is the `Player`/`Npc` object rather than slot or uid, because
@@ -79,11 +79,11 @@ The feed runs on the tick thread, so the cost was measured. Local engine, 8,142 
 400 ms ticks, 20 viewers each streaming a 328×328 area around a different town (176 records per tick
 each):
 
-| | first version | shipped |
-| --- | --- | --- |
-| Added average cycle time | +8.6 ms | **+4.0 ms** (~0.2 ms per viewer) |
-| Ticks where the feed took ≥20 ms (2 min) | 5+ | 2 (both at the 20-viewers-connect burst) |
-| JSON per viewer | 18.7 KB/s | 18.7 KB/s before permessage-deflate (compresses well) |
+|                                          | first version | shipped                                               |
+| ---------------------------------------- | ------------- | ----------------------------------------------------- |
+| Added average cycle time                 | +8.6 ms       | **+4.0 ms** (~0.2 ms per viewer)                      |
+| Ticks where the feed took ≥20 ms (2 min) | 5+            | 2 (both at the 20-viewers-connect burst)              |
+| JSON per viewer                          | 18.7 KB/s     | 18.7 KB/s before permessage-deflate (compresses well) |
 
 Two changes got there:
 
@@ -101,11 +101,11 @@ Other safeguards:
 
 ### Deploying the feed
 
-| Env | Default | |
-| --- | --- | --- |
-| `WORLD_FEED` | `false` | `true` serves `ws(s)://<host>/worldfeed` on the public web port |
-| `WORLD_FEED_TOKEN` | empty | if set, connections need `?token=` |
-| `WORLD_FEED_MAX_CLIENTS` | `128` | extra connections get 503 |
+| Env                          | Default  |                                                                                      |
+| ---------------------------- | -------- | ------------------------------------------------------------------------------------ |
+| `WORLD_FEED`                 | `false`  | `true` serves `ws(s)://<host>/worldfeed` on the public web port                      |
+| `WORLD_FEED_TOKEN`           | empty    | if set, connections need `?token=`                                                   |
+| `WORLD_FEED_MAX_CLIENTS`     | `128`    | extra connections get 503                                                            |
 | `WORLD_FEED_IDLE_TIMEOUT_MS` | `120000` | connections without a client message expire; this viewer sends a 30-second heartbeat |
 
 Privacy is in line with what the server already exposes:
@@ -167,7 +167,7 @@ The rs-sdk client scales movement and anims to the measured server tick (`max(1,
 so does the viewer, using the server's reported tick length. Movement therefore looks the same as in
 the game client at 300 ms (Fly) or 400 ms (local) ticks.
 
-**Models are baked in the render workers.** A *page* is every frame of one (model, seq) in one
+**Models are baked in the render workers.** A _page_ is every frame of one (model, seq) in one
 vertex/index buffer, in the map squares' vertex format, so the scene shaders' decode is reused:
 
 - **npcs**: `NpcModelLoader`.
@@ -204,6 +204,13 @@ The opaque and alpha passes run after the map's, sharing its fog, textures and d
 write the interact buffer, so the existing hover menu picks them up ("Follow <name>" for players, the
 npc's options and Examine for npcs).
 
+Players and npcs within 48 tiles are drawn in the client's own face order. The client has no z-buffer:
+it paints a model's faces by render priority, then far to near, which is how an amulet that sits
+inside a platebody still shows. `FacePainter` ports that order (`Model.render2`). Each frame it sorts
+the on-screen bodies on the CPU, and each body then draws twice: colour in paint order, tested
+against the scene's depth but not writing it, then depth alone. Bodies on the same spot share one
+colour pass. Sorting costs 1-2 ms for about 150 bodies (M5). Farther bodies use the depth buffer alone.
+
 **`LiveOverlay`** draws a 2D canvas over the GL one, using the camera matrices of the frame just
 rendered. Hitsplats and health bars copy the 289 client's `drawEntityOverlays`:
 
@@ -232,11 +239,11 @@ Each tick, 60% move, 10% animate, 5% take a hit and 2% chat.
 
 **Engine** (`cycleWorldFeed` per tick, 1,000 players, excluding npcs):
 
-| Viewers | avg | p95 | max | first tick (full sync) |
-| --- | --- | --- | --- | --- |
-| 1 | 0.37 ms | 0.51 ms | 2.5 ms | 3.3 ms |
-| 10 | 0.8 ms | 1.4 ms | 2.5 ms | 4.3 ms |
-| 20 | 1.2 ms | 1.8 ms | 3.7 ms | 5.5 ms |
+| Viewers | avg     | p95     | max    | first tick (full sync) |
+| ------- | ------- | ------- | ------ | ---------------------- |
+| 1       | 0.37 ms | 0.51 ms | 2.5 ms | 3.3 ms                 |
+| 10      | 0.8 ms  | 1.4 ms  | 2.5 ms | 4.3 ms                 |
+| 20      | 1.2 ms  | 1.8 ms  | 3.7 ms | 5.5 ms                 |
 
 That's about 29 KB of JSON per tick per viewer (~100 KB/s at 300 ms ticks before
 permessage-deflate). Compressing it on the tick thread costs about 7 ms per MB, so 20 viewers of a
@@ -245,10 +252,10 @@ watch.
 
 **Viewer** (headless Chrome with GPU, 1,000 players crowding Lumbridge, uncapped frame rate):
 
-| Appearances | fps | JS per frame | baked geometry |
-| --- | --- | --- | --- |
-| Bot-like (a few shared looks) | ~220 | 1.5 ms | 24 pages, 1 MB |
-| All 1,000 distinct | ~205 | 1.9 ms | 1,644 pages, 148 MB (budget-bound; 600 MB before the LOD/eviction fix) |
+| Appearances                   | fps  | JS per frame | baked geometry                                                         |
+| ----------------------------- | ---- | ------------ | ---------------------------------------------------------------------- |
+| Bot-like (a few shared looks) | ~220 | 1.5 ms       | 24 pages, 1 MB                                                         |
+| All 1,000 distinct            | ~205 | 1.9 ms       | 1,644 pages, 148 MB (budget-bound; 600 MB before the LOD/eviction fix) |
 
 <img src="screenshots/live-crowd.png" alt="1,000 synthetic players at Lumbridge, labels decluttered">
 
