@@ -33,6 +33,8 @@ export type EntityAnimRequest = {
     spec: EntityModelSpec;
     // -1 bakes the unanimated model as a single frame.
     seqId: number;
+    // True for far/LOD bodies that are never drawn in client face-paint order.
+    skipPaint?: boolean;
 };
 
 // Every frame of one (model, seq) baked into one vertex/index buffer pair, in the same vertex
@@ -80,7 +82,7 @@ export class EntityModelLoader {
 
     bake(request: EntityAnimRequest, textureIdIndexMap: Map<number, number>): EntityAnimData {
         const sceneBuf = new SceneBuffer(this.textureLoader, textureIdIndexMap, 4096);
-        if (request.spec.kind === "player" || request.spec.kind === "npc") {
+        if ((request.spec.kind === "player" || request.spec.kind === "npc") && !request.skipPaint) {
             sceneBuf.facePriorities = [];
         }
 

@@ -271,10 +271,7 @@ export function MapViewerContainer({ mapViewer }: MapViewerContainerProps): JSX.
 
     const onMapClicked = useCallback(
         (x: number, y: number) => {
-            mapViewer.live?.unfollow(true);
-            mapViewer.camera.pos[0] = x;
-            mapViewer.camera.pos[2] = y;
-            mapViewer.camera.updated = true;
+            mapViewer.panTo(x, y);
             closeWorldMap();
         },
         [mapViewer, closeWorldMap],
@@ -391,6 +388,7 @@ export function MapViewerContainer({ mapViewer }: MapViewerContainerProps): JSX.
                                 loadMapImageUrl={loadMapImageUrl}
                                 getMarkers={getWorldMapMarkers}
                                 onMarkerClick={onWorldMapMarkerClick}
+                                mapFileIndex={mapViewer.mapFileIndex}
                             />
                         </Suspense>
                     )}

@@ -866,7 +866,10 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
         if (!map || !map.heightMapData) {
             return undefined;
         }
-        return map.getHeightInterp(0, fineX & 0x1fff, fineZ & 0x1fff);
+        const level = this.mapViewer.live?.isFollowing()
+            ? (this.mapViewer.live.getFollowedLevel() ?? 0)
+            : 0;
+        return map.getHeightInterp(Math.max(0, Math.min(3, level)), fineX & 0x1fff, fineZ & 0x1fff);
     }
 
     override onResize(width: number, height: number): void {
@@ -1402,6 +1405,12 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
         const npcDataTexture = this.npcDataTextureBuffer[npcDataTextureIndex];
 
         this.app.enable(PicoGL.SCISSOR_TEST);
+        const multiPaintDistance = paneCount > 4 ? 32 : 48;
+        const multiPaintFaces =
+            paneCount > 1
+                ? Math.max(24 * 1024, Math.floor((192 * 1024) / Math.min(paneCount, 6)))
+                : 192 * 1024;
+        liveRenderer.beginPaintedFrame();
         let animTicked = false;
         try {
             for (let i = 0; i < paneCount; i++) {
@@ -1461,7 +1470,11 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
                 liveRenderer.world = pane.live.world;
                 liveRenderer.showPlayers = pane.live.options.showPlayers;
                 liveRenderer.showNpcs = pane.live.options.showNpcs;
-                liveRenderer.prepare(paneLevel, paneCamera, renderDistance);
+                liveRenderer.prepare(paneLevel, paneCamera, renderDistance, {
+                    maxDistance: multiPaintDistance,
+                    maxFaces: multiPaintFaces,
+                    append: true,
+                });
                 // Copies, not references: the next pane's prepare() rewrites the renderer's label objects, and the
                 // overlays are drawn after every pane is prepared.
                 const paneLabels = pane.farLabels;

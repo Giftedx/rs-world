@@ -227,7 +227,14 @@ function updateCacheList(cachesDir: string, entry: Record<string, unknown>): voi
     if (fs.existsSync(listPath)) {
         caches = JSON.parse(fs.readFileSync(listPath, "utf8"));
     }
-    caches = caches.filter((cache) => cache.name !== entry.name);
+    const entryName = String(entry.name ?? "");
+    // Keep a single active rs-sdk-* entry so hosted cold-load prefetch stays enabled.
+    caches = caches.filter((cache) => {
+        const name = String(cache.name ?? "");
+        if (name === entryName) return false;
+        if (entryName.startsWith("rs-sdk-") && name.startsWith("rs-sdk-")) return false;
+        return true;
+    });
     caches.push(entry);
     fs.writeFileSync(listPath, JSON.stringify(caches));
 }
