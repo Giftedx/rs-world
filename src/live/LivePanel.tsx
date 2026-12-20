@@ -35,6 +35,21 @@ function formatHost(url: string): string {
     }
 }
 
+export function formatLiveStats(
+    players: number,
+    npcs: number,
+    tickMs: number,
+    ticksReceived: number,
+): { npcsText: string; tickText: string } {
+    return {
+        npcsText: npcs > 0 ? `${npcs} NPCs` : "",
+        tickText:
+            ticksReceived > 0 && Number.isFinite(tickMs) && tickMs > 0
+                ? `${Math.round(tickMs)}ms`
+                : "",
+    };
+}
+
 // listShown false: the panel is hidden (an embedding page hides it), so it skips the sorted list of every player online.
 // It still renders its buttons: the dashboard's bridge presses "Stop" to free the camera.
 export function LivePanel({
@@ -136,7 +151,32 @@ export function LivePanel({
                     {status !== "open" && error && <div className="live-error">{error}</div>}
 
                     <div className="live-stats">
-                        <span className="live-value">{world.rosterPlayers.length}</span> online
+                        {(() => {
+                            const stats = formatLiveStats(
+                                world.rosterPlayers.length,
+                                world.rosterNpcCount,
+                                world.tickMs,
+                                world.ticksReceived,
+                            );
+                            return (
+                                <>
+                                    <span className="live-value">{world.rosterPlayers.length}</span>{" "}
+                                    online
+                                    {stats.npcsText && (
+                                        <>
+                                            <span className="live-dim"> · </span>
+                                            <span className="live-value">
+                                                {world.rosterNpcCount}
+                                            </span>{" "}
+                                            NPCs
+                                        </>
+                                    )}
+                                    {stats.tickText && (
+                                        <span className="live-dim"> · {stats.tickText}</span>
+                                    )}
+                                </>
+                            );
+                        })()}
                     </div>
 
                     {followed && (

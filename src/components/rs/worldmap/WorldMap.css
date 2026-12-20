@@ -65,6 +65,17 @@
     height: 100%;
 }
 
+.worldmap-coords {
+    align-self: center;
+    padding-left: 8px;
+    font-family: "OSRS Small", ui-monospace, monospace;
+    font-size: 13px;
+    color: #ffff00;
+    text-shadow: 1px 1px 0 black;
+    white-space: nowrap;
+    user-select: text;
+}
+
 .osrs-select-container {
     margin: 0 4px 0 4px;
 }
