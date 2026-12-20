@@ -1,5 +1,5 @@
 import { formatWorldMapCoords } from "../components/rs/worldmap/WorldMap";
-import { formatLiveStats } from "./LivePanel";
+import { formatFollowedMeta, formatLiveStats, formatPlayerFilterCount } from "./LivePanel";
 
 describe("formatLiveStats", () => {
     it("returns empty optional strings when no NPCs or ticks received", () => {
@@ -28,5 +28,38 @@ describe("formatWorldMapCoords", () => {
     it("appends plane indicator for upper levels", () => {
         expect(formatWorldMapCoords(3428.7, 3554.2, 1)).toBe("(3428, 3554) · L1");
         expect(formatWorldMapCoords(3428, 3554, 2)).toBe("(3428, 3554) · L2");
+    });
+});
+
+describe("formatPlayerFilterCount", () => {
+    it("returns empty string for empty or whitespace queries", () => {
+        expect(formatPlayerFilterCount(10, 10, "")).toBe("");
+        expect(formatPlayerFilterCount(10, 10, "   ")).toBe("");
+    });
+
+    it("formats matching count for active queries including zero matches", () => {
+        expect(formatPlayerFilterCount(3, 25, "haggis")).toBe("3 / 25 matching");
+        expect(formatPlayerFilterCount(0, 25, "nobody")).toBe("0 / 25 matching");
+    });
+});
+
+describe("formatFollowedMeta", () => {
+    it("returns empty strings when player is undefined", () => {
+        expect(formatFollowedMeta(undefined)).toEqual({ combatText: "", coordsTitle: "" });
+    });
+
+    it("formats surface and upper-level coordinates and omits zero combat", () => {
+        expect(
+            formatFollowedMeta({ x: 3222 * 128 + 64, z: 3218 * 128 + 64, level: 0, combatLevel: 126 }),
+        ).toEqual({
+            combatText: "cb 126",
+            coordsTitle: "(3222, 3218)",
+        });
+        expect(
+            formatFollowedMeta({ x: 3428 * 128 + 64, z: 3554 * 128 + 64, level: 2, combatLevel: 0 }),
+        ).toEqual({
+            combatText: "",
+            coordsTitle: "(3428, 3554) · L2",
+        });
     });
 });
