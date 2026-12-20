@@ -76,6 +76,18 @@ type FarName = {
     placed: boolean;
 };
 
+// Classic RuneLite / RuneScape NPC combat-level difference colour relative to the followed player.
+export function combatLevelColour(npcLevel: number, playerLevel: number): string {
+    const diff = npcLevel - playerLevel;
+    if (diff > 9) return "#ff3030";
+    if (diff > 6) return "#ff5000";
+    if (diff > 3) return "#ff8000";
+    if (diff >= -3) return "#ffff00";
+    if (diff >= -6) return "#b0ff00";
+    if (diff >= -9) return "#60ff00";
+    return "#00ff00";
+}
+
 // Draws names, overhead chat, hitsplats and health bars on a 2D canvas over the GL view,
 // projected with the same camera matrices as the frame that was just rendered.
 export class LiveOverlay {
@@ -249,6 +261,10 @@ export class LiveOverlay {
                     ? e.getName()
                     : this.npcLabel(e as LiveNpc)
                 : undefined;
+        const npcCombat =
+            !isPlayer && !marked && followed && followed.combatLevel > 0
+                ? ((e as LiveNpc).visibleType?.combatLevel ?? -1)
+                : -1;
         item.nameColour = isFollowed
             ? "#ff981f"
             : marked
@@ -257,7 +273,9 @@ export class LiveOverlay {
                 ? "#ffc21a"
                 : isPlayer
                   ? "#ffffff"
-                  : "#ffff00";
+                  : npcCombat > 0 && followed
+                    ? combatLevelColour(npcCombat, followed.combatLevel)
+                    : "#ffff00";
         item.nameAlpha =
             isFollowed || !isPlayer || !!marked || isNameHighlighted(e.getName())
                 ? nameAlpha
@@ -856,6 +874,9 @@ export class LiveOverlay {
                 font === "bold" ? "16px 'OSRS Bold', sans-serif" : "16px 'OSRS Small', sans-serif";
             width = ctx.measureText(text).width;
             ctx.font = previous;
+            if (this.textWidths.size >= 2000) {
+                this.textWidths.clear();
+            }
             this.textWidths.set(key, width);
         }
         return width;
