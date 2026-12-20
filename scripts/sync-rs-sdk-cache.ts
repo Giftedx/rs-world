@@ -4,10 +4,11 @@
 //   bun scripts/sync-rs-sdk-cache.ts                       # from ../rs-sdk/server/engine/data/pack
 //   bun scripts/sync-rs-sdk-cache.ts --pack <dir>          # from another packed engine checkout
 //   bun scripts/sync-rs-sdk-cache.ts --server <url>        # from a running server (/crc, jags, /ondemand.zip)
-//   ... --name rs-sdk-289                                  # cache name (default rs-sdk-<revision>)
+//   ... --name rs-sdk-289                                  # cache name (default rs-sdk-<revision>-<hash>)
 //
 // The engine's own .dat only ever grows (repacks append sectors), so this always writes a fresh,
 // compact store containing just the live files.
+import { createHash } from "crypto";
 import fs from "fs";
 import JSZip from "jszip";
 import path from "path";
@@ -67,7 +68,12 @@ function readStore(dir: string): Store {
     return store;
 }
 
-function readStoreFile(dat: Uint8Array, idx: Uint8Array, index: number, file: number): Uint8Array | undefined {
+function readStoreFile(
+    dat: Uint8Array,
+    idx: Uint8Array,
+    index: number,
+    file: number,
+): Uint8Array | undefined {
     const pos = file * 6;
     const size = (idx[pos] << 16) | (idx[pos + 1] << 8) | idx[pos + 2];
     let sector = (idx[pos + 3] << 16) | (idx[pos + 4] << 8) | idx[pos + 5];
@@ -117,14 +123,27 @@ function writeStore(dir: string, store: Store): number {
                 continue;
             }
             const firstSector = nextFree;
-            idx.set([data.length >> 16, data.length >> 8, data.length, firstSector >> 16, firstSector >> 8, firstSector], file * 6);
+            idx.set(
+                [
+                    data.length >> 16,
+                    data.length >> 8,
+                    data.length,
+                    firstSector >> 16,
+                    firstSector >> 8,
+                    firstSector,
+                ],
+                file * 6,
+            );
             let written = 0;
             for (let part = 0; written < data.length; part++) {
                 const sector = nextFree++;
                 const chunk = Math.min(SECTOR_DATA_SIZE, data.length - written);
                 const next = written + chunk < data.length ? nextFree : 0;
                 const offset = sector * SECTOR_SIZE;
-                dat.set([file >> 8, file, part >> 8, part, next >> 16, next >> 8, next, index + 1], offset);
+                dat.set(
+                    [file >> 8, file, part >> 8, part, next >> 16, next >> 8, next, index + 1],
+                    offset,
+                );
                 dat.set(data.subarray(written, written + chunk), offset + 8);
                 written += chunk;
             }
@@ -133,6 +152,21 @@ function writeStore(dir: string, store: Store): number {
     }
     fs.writeFileSync(path.join(dir, "main_file_cache.dat"), dat);
     return dat.length;
+}
+
+function hashStore(store: Store): string {
+    const hash = createHash("sha256");
+    for (let index = 0; index < INDEX_COUNT; index++) {
+        const files = store[index] ?? [];
+        for (let file = 0; file < files.length; file++) {
+            const data = files[file];
+            if (data && data.length > 0) {
+                hash.update(`${index}.${file}.${data.length}:`);
+                hash.update(data);
+            }
+        }
+    }
+    return hash.digest("hex").slice(0, 10);
 }
 
 async function fetchBytes(url: string): Promise<Uint8Array> {
@@ -150,7 +184,12 @@ async function fetchStore(server: string): Promise<Store> {
     const crc = await fetchBytes(`${base}/crc`);
     const jags: Uint8Array[] = [];
     for (let id = 1; id <= JAG_ARCHIVES.length; id++) {
-        const value = ((crc[id * 4] << 24) | (crc[id * 4 + 1] << 16) | (crc[id * 4 + 2] << 8) | crc[id * 4 + 3]) | 0;
+        const value =
+            (crc[id * 4] << 24) |
+            (crc[id * 4 + 1] << 16) |
+            (crc[id * 4 + 2] << 8) |
+            crc[id * 4 + 3] |
+            0;
         jags[id] = await fetchBytes(`${base}/${JAG_ARCHIVES[id - 1]}${value}`);
         console.log(`  ${JAG_ARCHIVES[id - 1]}: ${jags[id].length} bytes`);
     }
@@ -218,17 +257,34 @@ async function main() {
         throw new Error("Cache is missing the config/versionlist archives or maps");
     }
 
-    const name = args.name ?? `rs-sdk-${revision}`;
+    // Browsers keep the cache for good under its name and url, and a game update need not change the
+    // revision, so the name carries a hash of the content: new content is always downloaded.
+    const name = args.name ?? `rs-sdk-${revision}-${hashStore(store)}`;
     const cachesDir = path.join(root, "caches");
     const cacheDir = path.join(cachesDir, name);
     fs.mkdirSync(cacheDir, { recursive: true });
 
     const size = writeStore(cacheDir, store);
     const timestamp = new Date().toISOString();
-    const info = { name, game: "runescape", environment: "live", revision, timestamp, size, source };
+    const info = {
+        name,
+        game: "runescape",
+        environment: "live",
+        revision,
+        timestamp,
+        size,
+        source,
+    };
     fs.writeFileSync(path.join(cacheDir, "info.json"), JSON.stringify(info, null, 2));
     fs.writeFileSync(path.join(cacheDir, "keys.json"), "{}");
-    updateCacheList(cachesDir, { name, game: "runescape", environment: "live", revision, timestamp, size });
+    updateCacheList(cachesDir, {
+        name,
+        game: "runescape",
+        environment: "live",
+        revision,
+        timestamp,
+        size,
+    });
 
     console.log(`Wrote ${cacheDir} (${(size / 1024 / 1024).toFixed(1)} MiB, revision ${revision})`);
 }

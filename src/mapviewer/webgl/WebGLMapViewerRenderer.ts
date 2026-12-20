@@ -2221,10 +2221,10 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
                     }
 
                     const npc = live.world.npcs.get(interactId);
-                    if (!npc || npc.npcType.name === "null") {
+                    if (!npc?.visibleType || npc.visibleType.name === "null") {
                         continue;
                     }
-                    const npcType = npc.npcType;
+                    const npcType = npc.visibleType;
                     for (const option of npcType.actions) {
                         if (!option) {
                             continue;

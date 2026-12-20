@@ -42,13 +42,27 @@ function world(far: FarPlayers = new FarPlayers()) {
 
 function npc(id: number, type: number, tileX: number, tileZ: number): LiveNpc {
     const n = new LiveNpc(id);
-    n.setType({ id: type, size: 1, rotationSpeed: 32, idleSeqId: -1, walkSeqId: -1 } as any);
+    const base = { id: type, size: 1, rotationSpeed: 32, idleSeqId: -1, walkSeqId: -1 } as any;
+    n.setType(base, base);
     n.x = tileX * 128 + 64;
     n.z = tileZ * 128 + 64;
     return n;
 }
 
 const camera = new Camera(3200, -6, 3195, -185, 0);
+
+test("the renderer requests only the visible model and skips hidden npcs", () => {
+    const w = world();
+    const changed = npc(1, 5, 3200, 3200);
+    changed.setType(changed.npcType, { ...changed.npcType, id: 12 } as any);
+    const hidden = npc(2, 7, 3201, 3200);
+    hidden.setType(hidden.npcType, undefined);
+    w.npcs.set(1, changed);
+    w.npcs.set(2, hidden);
+    const { r, asked } = renderer(w);
+    r.prepare(3, camera, 64);
+    expect(asked).toEqual(["n12@-1"]);
+});
 
 test("an npc's page key is built once and keeps the key format", () => {
     const w = world();

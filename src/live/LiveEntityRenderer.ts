@@ -268,7 +268,7 @@ export class LiveEntityRenderer {
         }
         if (this.showNpcs) {
             for (const npc of this.world.npcs.values()) {
-                if (npc.level <= maxLevel) {
+                if (npc.level <= maxLevel && npc.visibleType) {
                     order.push(npc);
                 }
             }
@@ -332,7 +332,7 @@ export class LiveEntityRenderer {
                     e.secondaryAnim !== e.readyanim && e.secondaryAnim !== e.turnanim,
                 );
             } else {
-                const npcType = (e as LiveNpc).npcType.id;
+                const npcType = (e as LiveNpc).visibleType!.id;
                 const key = this.getNpcPageKey(npcType, e.readyanim);
                 page =
                     this.pageOf(key) ??
@@ -882,7 +882,7 @@ export class LiveEntityRenderer {
         let left = -1;
         let right = -1;
         if (e instanceof LiveNpc) {
-            model = e.npcType.id;
+            model = e.visibleType!.id;
         } else {
             const player = e as LivePlayer;
             if (!player.appearance) {
@@ -917,7 +917,7 @@ export class LiveEntityRenderer {
     // What the worker bakes for a page key from getPageKey (built only for a page that is not baked yet).
     private getModelSpec(e: LiveEntity, seqId: number, distance: number): EntityModelSpec {
         if (e instanceof LiveNpc) {
-            return { kind: "npc", npcType: e.npcType.id };
+            return { kind: "npc", npcType: e.visibleType!.id };
         }
         const player = e as LivePlayer;
         const [leftHand, rightHand] = this.getHands(e, seqId, [-1, -1]);

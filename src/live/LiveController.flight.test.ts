@@ -10,6 +10,7 @@ function setup() {
         {} as any,
         {} as any,
         undefined,
+        {} as any,
     );
     const areas: [number, number, number, number][] = [];
     (live.feed as any).connect = () => {};

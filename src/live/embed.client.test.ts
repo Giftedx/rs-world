@@ -20,6 +20,7 @@ function makeController(LiveController: typeof import("./LiveController").LiveCo
         {} as any,
         {} as any,
         undefined,
+        {} as any,
     );
 }
 
@@ -72,7 +73,13 @@ describe("native ?client=1 dashboard camera defaults", () => {
         expect((live as any).orbitDistance).toBe(7);
 
         // Following a visible entity directly (orbitDistance initially 0) also locks to ?client=1 framing.
-        const player = { id: 1, name: "Alice", x: 3200 * 128 + 64, z: 3200 * 128 + 64, level: 0 } as any;
+        const player = {
+            id: 1,
+            name: "Alice",
+            x: 3200 * 128 + 64,
+            z: 3200 * 128 + 64,
+            level: 0,
+        } as any;
         live.world.players.set(1, player);
         live.follow(player);
         (live as any).updateFollow(camera, () => 0);
