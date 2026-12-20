@@ -1493,6 +1493,11 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
                     this.drawBound,
                 );
                 this.app.enable(PicoGL.BLEND);
+                liveRenderer.renderPainted(
+                    this.textureArray,
+                    this.textureMaterials,
+                    this.drawBound,
+                );
                 this.renderTransparentPass();
                 this.renderTransparentNpcPass(npcDataTextureIndex, npcDataTexture);
                 liveRenderer.render(true, this.textureArray, this.textureMaterials, this.drawBound);
