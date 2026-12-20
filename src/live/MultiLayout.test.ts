@@ -197,32 +197,51 @@ describe("tileRects", () => {
     });
 
     test("1 to 16 panes of every layout stay inside the window and never overlap", () => {
+        const failures: string[] = [];
         for (const mode of LAYOUT_MODES) {
             for (const gap of [0, 4, 12]) {
                 for (const [w, h] of WINDOWS) {
                     for (let n = 1; n <= 16; n++) {
                         const rects = tileRects(n, w, h, layout(mode, gap));
-                        expect(rects).toHaveLength(n);
+                        if (rects.length !== n) {
+                            failures.push(`${mode} gap=${gap} ${w}x${h} n=${n}: len=${rects.length}`);
+                            continue;
+                        }
                         for (let i = 0; i < n; i++) {
                             const r = rects[i];
-                            expect([r.x, r.y, r.w, r.h].every(Number.isInteger)).toBe(true);
-                            expect(r.w).toBeGreaterThan(0);
-                            expect(r.h).toBeGreaterThan(0);
-                            expect(r.x).toBeGreaterThanOrEqual(0);
-                            expect(r.y).toBeGreaterThanOrEqual(0);
-                            expect(r.x + r.w).toBeLessThanOrEqual(w);
-                            expect(r.y + r.h).toBeLessThanOrEqual(h);
+                            if (
+                                !Number.isInteger(r.x) ||
+                                !Number.isInteger(r.y) ||
+                                !Number.isInteger(r.w) ||
+                                !Number.isInteger(r.h) ||
+                                r.w <= 0 ||
+                                r.h <= 0 ||
+                                r.x < 0 ||
+                                r.y < 0 ||
+                                r.x + r.w > w ||
+                                r.y + r.h > h
+                            ) {
+                                failures.push(
+                                    `${mode} gap=${gap} ${w}x${h} n=${n} i=${i}: invalid rect ${JSON.stringify(r)}`,
+                                );
+                            }
                             for (let j = i + 1; j < n; j++) {
-                                expect(overlaps(r, rects[j])).toBe(false);
+                                if (overlaps(r, rects[j])) {
+                                    failures.push(
+                                        `${mode} gap=${gap} ${w}x${h} n=${n}: overlap ${i}/${j}`,
+                                    );
+                                }
                             }
                         }
                     }
                 }
             }
         }
+        expect(failures).toEqual([]);
     });
 
     test("the panes and their gaps cover the window: neighbours are one gap apart", () => {
+        const failures: string[] = [];
         for (const mode of LAYOUT_MODES) {
             for (const gap of [0, 4]) {
                 for (const [w, h] of WINDOWS) {
@@ -233,42 +252,56 @@ describe("tileRects", () => {
                             const right = r.x + r.w;
                             const below = r.y + r.h;
                             if (right < w) {
-                                expect(
-                                    rects.some(
-                                        (o) =>
-                                            o.x === right + gap && o.y < below && r.y < o.y + o.h,
-                                    ),
-                                ).toBe(true);
+                                const hasRight = rects.some(
+                                    (o) => o.x === right + gap && o.y < below && r.y < o.y + o.h,
+                                );
+                                if (!hasRight) {
+                                    failures.push(
+                                        `${mode} gap=${gap} ${w}x${h} n=${n}: missing right neighbour for ${JSON.stringify(r)}`,
+                                    );
+                                }
                             }
                             if (below < h) {
-                                expect(
-                                    rects.some(
-                                        (o) =>
-                                            o.y === below + gap && o.x < right && r.x < o.x + o.w,
-                                    ),
-                                ).toBe(true);
+                                const hasBelow = rects.some(
+                                    (o) => o.y === below + gap && o.x < right && r.x < o.x + o.w,
+                                );
+                                if (!hasBelow) {
+                                    failures.push(
+                                        `${mode} gap=${gap} ${w}x${h} n=${n}: missing below neighbour for ${JSON.stringify(r)}`,
+                                    );
+                                }
                             }
                         }
-                        const area = rects.reduce((sum, r) => sum + r.w * r.h, 0);
                         if (gap === 0) {
-                            expect(area).toBe(w * h);
+                            const area = rects.reduce((sum, r) => sum + r.w * r.h, 0);
+                            if (area !== w * h) {
+                                failures.push(
+                                    `${mode} gap=0 ${w}x${h} n=${n}: area=${area} !== ${w * h}`,
+                                );
+                            }
                         }
                     }
                 }
             }
         }
+        expect(failures).toEqual([]);
     });
 
     test("the main pane is the largest pane of the main and focus layouts", () => {
+        const failures: string[] = [];
         for (const mode of ["main", "focus"] as const) {
             for (const [w, h] of WINDOWS) {
                 for (let n = 2; n <= 16; n++) {
                     const rects = tileRects(n, w, h, layout(mode));
                     const areas = rects.map((r) => r.w * r.h);
-                    expect(areas[0]).toBe(Math.max(...areas));
+                    const max = Math.max(...areas);
+                    if (areas[0] !== max) {
+                        failures.push(`${mode} ${w}x${h} n=${n}: main=${areas[0]} max=${max}`);
+                    }
                 }
             }
         }
+        expect(failures).toEqual([]);
     });
 
     test("paneAt finds the pane under a point and nothing in a gap", () => {

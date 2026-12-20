@@ -88,15 +88,38 @@ describe("NpcSpawn memoization and single-rev guard", () => {
 describe("rev-289 worldmap locations and NPC spawns", () => {
     const fs = require("fs");
     const path = require("path");
+    let cachedLocations: {
+        locations: Array<{ name: string; coords: number[]; size?: string }>;
+    } | null = null;
+    let cachedSpawns: Array<{
+        id: number;
+        name: string;
+        x: number;
+        y: number;
+        level: number;
+    }> | null = null;
+
+    const getLocations = () => {
+        if (!cachedLocations) {
+            const locationsPath = path.resolve(
+                __dirname,
+                "../../../components/rs/worldmap/locations.json",
+            );
+            cachedLocations = JSON.parse(fs.readFileSync(locationsPath, "utf8"));
+        }
+        return cachedLocations!;
+    };
+
+    const getSpawns = () => {
+        if (!cachedSpawns) {
+            const spawnsPath = path.resolve(__dirname, "./npc-spawns-2004.json");
+            cachedSpawns = JSON.parse(fs.readFileSync(spawnsPath, "utf8"));
+        }
+        return cachedSpawns!;
+    };
 
     test("locations.json includes rev-289 agility, skullball, and experiment cave entries", () => {
-        const locationsPath = path.resolve(
-            __dirname,
-            "../../../components/rs/worldmap/locations.json",
-        );
-        const data = JSON.parse(fs.readFileSync(locationsPath, "utf8")) as {
-            locations: Array<{ name: string; coords: number[]; size?: string }>;
-        };
+        const data = getLocations();
         const byName = new Map(data.locations.map((loc) => [loc.name, loc.coords]));
 
         expect(byName.get("Werewolf Agility Course")).toEqual([3538, 9873, 0]);
@@ -106,31 +129,35 @@ describe("rev-289 worldmap locations and NPC spawns", () => {
     });
 
     test("npc-spawns-2004.json includes valid rev-289 Slayer, Fenkenstrain, and Werewolf spawns", () => {
-        const spawnsPath = path.resolve(__dirname, "./npc-spawns-2004.json");
-        const spawns = JSON.parse(fs.readFileSync(spawnsPath, "utf8")) as Array<{
-            id: number;
-            name: string;
-            x: number;
-            y: number;
-            level: number;
-        }>;
-
+        const spawns = getSpawns();
         const seenRev289 = new Set<string>();
-        for (const s of spawns) {
-            expect(Number.isFinite(s.id)).toBe(true);
-            expect(typeof s.name).toBe("string");
-            expect(s.name.trim().length).toBeGreaterThan(0);
-            expect(Number.isFinite(s.x)).toBe(true);
-            expect(Number.isFinite(s.y)).toBe(true);
-            expect(Number.isFinite(s.level)).toBe(true);
+        const invalid: string[] = [];
+        const names = new Set<string>();
+
+        for (let i = 0; i < spawns.length; i++) {
+            const s = spawns[i];
+            if (
+                !Number.isFinite(s.id) ||
+                typeof s.name !== "string" ||
+                s.name.trim().length === 0 ||
+                !Number.isFinite(s.x) ||
+                !Number.isFinite(s.y) ||
+                !Number.isFinite(s.level)
+            ) {
+                invalid.push(`invalid spawn at ${i}: ${JSON.stringify(s)}`);
+            } else {
+                names.add(s.name);
+            }
             if (s.id >= 1590) {
                 const key = `${s.id},${s.x},${s.y},${s.level}`;
-                expect(seenRev289.has(key)).toBe(false);
+                if (seenRev289.has(key)) {
+                    invalid.push(`duplicate rev-289 spawn at ${i}: ${key}`);
+                }
                 seenRev289.add(key);
             }
         }
+        expect(invalid).toEqual([]);
 
-        const names = new Set(spawns.map((s) => s.name));
         for (const expected of [
             "Abyssal demon",
             "Duradel",

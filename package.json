@@ -51,6 +51,7 @@
     "start": "craco start",
     "build": "craco build",
     "test": "craco test",
+    "test:fast": "bun test --parallel=4 --preload ./scripts/bun-test-setup.ts src/",
     "lint": "prettier --write \"./**/*.{js,ts,jsx,tsx,css,md}\"",
     "prepare": "husky install",
     "download-caches": "node scripts/download-caches.js",
