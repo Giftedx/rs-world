@@ -162,6 +162,7 @@ describe("LiveController fleet wall placement and ground elevation", () => {
             {} as any,
             {} as any,
             undefined,
+            {} as any,
         );
         live.flights = false;
         const setArea = jest.spyOn(live.feed, "setArea");
@@ -177,8 +178,22 @@ describe("LiveController fleet wall placement and ground elevation", () => {
         expect(setArea).not.toHaveBeenCalled();
 
         // Bob appears on roster at an elevated tile on level 1 (terrain groundY = -360): camera & feed place safely.
-        live.world.applyRoster({ t: "roster", k: 2, p: [[1, "Alice", 3100, 3100, 0, 3], [2, "Bob", 2500, 3400, 1, 3]], npcs: 0 });
-        live.update(0, camera, 48, () => undefined, () => -360);
+        live.world.applyRoster({
+            t: "roster",
+            k: 2,
+            p: [
+                [1, "Alice", 3100, 3100, 0, 3],
+                [2, "Bob", 2500, 3400, 1, 3],
+            ],
+            npcs: 0,
+        });
+        live.update(
+            0,
+            camera,
+            48,
+            () => undefined,
+            () => -360,
+        );
         expect(live.pendingFollow).toBeUndefined();
         expect(live.followName).toBe("Bob");
         expect(live.hasPlacedTarget()).toBe(true);

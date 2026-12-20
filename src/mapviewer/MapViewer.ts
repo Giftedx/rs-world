@@ -356,6 +356,7 @@ export class MapViewer {
                 this.seqTypeLoader,
                 this.seqFrameLoader,
                 this.loaderFactory.getSpotAnimTypeLoader?.(),
+                this.varManager,
                 this.worldState,
             );
             if (this.followParam) {
@@ -422,10 +423,7 @@ export class MapViewer {
             const desired = resolveFollow(names[i]);
             const resolvedKey = desired?.toLowerCase();
             pane.asked = names[i];
-            if (
-                !resolvedKey ||
-                pane.live.followName?.toLowerCase() !== resolvedKey
-            ) {
+            if (!resolvedKey || pane.live.followName?.toLowerCase() !== resolvedKey) {
                 pane.live.unfollow();
                 pane.live.pendingFollow = names[i];
             } else {
@@ -693,6 +691,7 @@ export class MapViewer {
             this.seqTypeLoader,
             this.seqFrameLoader,
             this.loaderFactory.getSpotAnimTypeLoader?.(),
+            this.varManager,
             this.worldState,
             false,
         );
@@ -763,7 +762,14 @@ export class MapViewer {
      * Exits follow mode and moves the free camera to frame tile (x, z), optionally setting the drawn floor.
      */
     panTo(x: number, z: number, level?: number): void {
-        if (!Number.isFinite(x) || !Number.isFinite(z) || x < 0 || x >= 16384 || z < 0 || z >= 16384) {
+        if (
+            !Number.isFinite(x) ||
+            !Number.isFinite(z) ||
+            x < 0 ||
+            x >= 16384 ||
+            z < 0 ||
+            z >= 16384
+        ) {
             return;
         }
         this.live?.unfollow(false);

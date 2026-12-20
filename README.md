@@ -69,22 +69,22 @@ That only works if that server runs with `WORLD_FEED=true`.
 
 ## URL parameters
 
-| Param                  | Meaning                                                                     |
-| ---------------------- | --------------------------------------------------------------------------- |
-| `live=<ws url>`        | World feed to stream (URL-encode it if it carries `?token=`). `off` disables it. |
-| `follow=<name>`        | Fly to a player and keep following them.                                    |
-| `multi=<a,b,...>`      | Open multi-view with up to 16 players, one view each.                       |
-| `md=<tiles>`           | Multi-view distance per view, 16-128 (default 48).                          |
-| `tile=<mode>`          | Multi-view layout: `grid` (default), `main`, `focus` or `columns`.          |
-| `cx cy cz p y v=1`     | Camera position, pitch and yaw, same as osrs.world.                         |
-| `embed=1`              | For a frame in another page: hides the panels, the minimap, the fps counter and the joysticks, and frames the followed player from 20 tiles out. |
-| `fps=<n>`              | Frame rate cap.                                                             |
-| `scale=<0-1>`          | Render resolution scale. `0.5` draws a quarter of the pixels.               |
-| `ml=<0-3>`             | The highest floor drawn, from the first frame.                              |
-| `hideNames=<a,b>`      | Players whose nameplates are never drawn.                                   |
-| `hideNamesFrom=<url>`  | The same list as a JSON array, fetched with CORS.                           |
-| `highlightFrom=<url>`  | A JSON array of players, fetched with CORS. Their nameplates are gold.      |
-| `flight=0`             | A follow change jumps at once, with no camera flight.                       |
+| Param                 | Meaning                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `live=<ws url>`       | World feed to stream (URL-encode it if it carries `?token=`). `off` disables it.                                                                 |
+| `follow=<name>`       | Fly to a player and keep following them.                                                                                                         |
+| `multi=<a,b,...>`     | Open multi-view with up to 16 players, one view each.                                                                                            |
+| `md=<tiles>`          | Multi-view distance per view, 16-128 (default 48).                                                                                               |
+| `tile=<mode>`         | Multi-view layout: `grid` (default), `main`, `focus` or `columns`.                                                                               |
+| `cx cy cz p y v=1`    | Camera position, pitch and yaw, same as osrs.world.                                                                                              |
+| `embed=1`             | For a frame in another page: hides the panels, the minimap, the fps counter and the joysticks, and frames the followed player from 20 tiles out. |
+| `fps=<n>`             | Frame rate cap.                                                                                                                                  |
+| `scale=<0-1>`         | Render resolution scale. `0.5` draws a quarter of the pixels.                                                                                    |
+| `ml=<0-3>`            | The highest floor drawn, from the first frame.                                                                                                   |
+| `hideNames=<a,b>`     | Players whose nameplates are never drawn.                                                                                                        |
+| `hideNamesFrom=<url>` | The same list as a JSON array, fetched with CORS.                                                                                                |
+| `highlightFrom=<url>` | A JSON array of players, fetched with CORS. Their nameplates are gold.                                                                           |
+| `flight=0`            | A follow change jumps at once, with no camera flight.                                                                                            |
 
 The Live panel (bottom right) shows connection state, the online count and every player (scroll for more). Info, under
 it, credits the original viewer and links the repos. Render settings (top right) default to one step
@@ -101,31 +101,31 @@ an ordinary copy of the cache; cross-origin isolation is still recommended for l
 
 A page that holds the viewer in a frame can change it with `postMessage`, so the frame never reloads:
 
-| Message                        | Effect                                                         |
-| ------------------------------ | -------------------------------------------------------------- |
-| `{follow: "<name>"}`           | Fly to this player and follow them.                            |
-| `{fps: 20}`                    | Frame rate cap.                                                |
-| `{scale: 0.5}`                 | Render resolution scale.                                       |
-| `{maxLevel: 1}`                | The highest floor drawn, 0-3. No reload.                       |
-| `{warm: [[x, z], ...]}`        | Up to 16 places that the page may follow next. The viewer loads their map squares ahead. |
+| Message                 | Effect                                                                                   |
+| ----------------------- | ---------------------------------------------------------------------------------------- |
+| `{follow: "<name>"}`    | Fly to this player and follow them.                                                      |
+| `{fps: 20}`             | Frame rate cap.                                                                          |
+| `{scale: 0.5}`          | Render resolution scale.                                                                 |
+| `{maxLevel: 1}`         | The highest floor drawn, 0-3. No reload.                                                 |
+| `{warm: [[x, z], ...]}` | Up to 16 places that the page may follow next. The viewer loads their map squares ahead. |
 
 ### Multi-view in an embedding page
 
 With `?embed=1` the page owns the views. It sets them with `?multi=a,b,c` at load or with a message, and
 the viewer answers with messages to `window.parent`:
 
-| Message                                              | Direction | Meaning                                                                 |
-| ---------------------------------------------------- | --------- | ----------------------------------------------------------------------- |
-| `{multi: ["a", "b", ...]}`                           | to viewer | Show these players, one view each (at most 16). Views that already follow an asked player keep their feed. |
-| `{multi: []}`                                        | to viewer | Return to the single view.                                              |
-| `{multiDistance: 48}`                                | to viewer | View distance per view in tiles, 16-128.                                |
-| `{viewerMulti: {names, shown, offline}}`             | to page   | `names` in the asked order; `shown` have their player on screen; `offline` are not online. A name in neither list is still being found. Sent when it changes; all three are empty after `{multi: []}`. |
-| `{viewerMultiPick: "<name>", index: <view number>}`  | to page   | A click or tap on a view. The viewer does nothing else with it.         |
+| Message                                                                      | Direction | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{multi: ["a", "b", ...]}`                                                   | to viewer | Show these players, one view each (at most 16). Views that already follow an asked player keep their feed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `{multi: []}`                                                                | to viewer | Return to the single view.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `{multiDistance: 48}`                                                        | to viewer | View distance per view in tiles, 16-128.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `{viewerMulti: {names, shown, offline}}`                                     | to page   | `names` in the asked order; `shown` have their player on screen; `offline` are not online. A name in neither list is still being found. Sent when it changes; all three are empty after `{multi: []}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `{viewerMultiPick: "<name>", index: <view number>}`                          | to page   | A click or tap on a view. The viewer does nothing else with it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `{multiLayout: {mode, main, gap, ratio, rows, cols, strip, animate, color}}` | to viewer | The tiling. Every part is optional and keeps its value when absent or out of range. `mode`: `"grid"`, `"main"`, `"focus"` or `"columns"`. `main`: the main view, by name or by its number in the asked order. `gap`: 0-24 px between views (default 4). `ratio`: 0.5-0.8, the share of the main view in `"main"` (default 0.62). `rows`, `cols`: the shares of the rows and of the columns in `"grid"` and `"columns"`, one positive number for each row and for each view of a full row; a list of another length is not used, a share under a quarter of an even one is refused, and `[]` gives even sizes back. `strip`: 0.1-0.45, the share of the height the thumbnail strip takes in `"focus"`; 0 gives its own size back. `animate: false`: changes are drawn at once. `color`: `#rrggbb` of the gaps. |
-| `{multiOrder: ["b", "a", ...]}`                      | to viewer | The same views in a new order. No view follows another player. A name with no view is skipped; a view that is not named stays after the named ones. |
-| `{multiFocus: "<name>"}` or `{multiFocus: <number>}` | to viewer | Selects a view. It is the view that stays when the viewer returns to the single view. |
-| `{multiChrome: false}`                               | to viewer | The page draws the names and frames: the viewer draws no label and no selection frame on a view, and a double click on a view does not lock the pointer. |
-| `{viewerMultiLayout: {mode, main, focus, rects, animating, ms, at}}` | to page | Where the views go. `rects` is `[{name, x, y, w, h}]` in the asked order: the target rectangles in CSS pixels of the viewer frame. `main` and `focus` are names or `null`. With `animating: true` the views move there over `ms` milliseconds from the time `at` (milliseconds since the Unix epoch) with an ease-out cubic curve, `cubic-bezier(1/3, 1, 2/3, 1)` in CSS. Sent when the targets change, when a move ends (`animating: false`, `ms: 0`) and after `multiFocus`. |
+| `{multiOrder: ["b", "a", ...]}`                                              | to viewer | The same views in a new order. No view follows another player. A name with no view is skipped; a view that is not named stays after the named ones.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `{multiFocus: "<name>"}` or `{multiFocus: <number>}`                         | to viewer | Selects a view. It is the view that stays when the viewer returns to the single view.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `{multiChrome: false}`                                                       | to viewer | The page draws the names and frames: the viewer draws no label and no selection frame on a view, and a double click on a view does not lock the pointer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `{viewerMultiLayout: {mode, main, focus, rects, animating, ms, at}}`         | to page   | Where the views go. `rects` is `[{name, x, y, w, h}]` in the asked order: the target rectangles in CSS pixels of the viewer frame. `main` and `focus` are names or `null`. With `animating: true` the views move there over `ms` milliseconds from the time `at` (milliseconds since the Unix epoch) with an ease-out cubic curve, `cubic-bezier(1/3, 1, 2/3, 1)` in CSS. Sent when the targets change, when a move ends (`animating: false`, `ms: 0`) and after `multiFocus`.                                                                                                                                                                                                                                                                                                                                |
 
 Each view hides the floors above its own player. A view prints its player's name in its bottom-left
 corner, except for a hidden name (`hideNames`, `hideNamesFrom`): that view has no label, the name is
@@ -136,12 +136,12 @@ of an embedding page.
 
 The views are tiled, and the main view is the first tile of every layout:
 
-| Layout    | Tiles                                                                                         |
-| --------- | --------------------------------------------------------------------------------------------- |
+| Layout    | Tiles                                                                                                                                               |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `grid`    | The column count that gives the largest 4:3 views for the window. The last row is stretched over the full width, so no part of the window is empty. |
-| `main`    | The main view takes `ratio` of the window. The others are a grid beside it in a wide window and under it in a tall one. |
-| `focus`   | The main view at the full width, over a strip of thumbnails. A narrow window wraps the strip into at most 3 rows. |
-| `columns` | Views side by side at full height. Columns narrower than 160 px wrap into rows.              |
+| `main`    | The main view takes `ratio` of the window. The others are a grid beside it in a wide window and under it in a tall one.                             |
+| `focus`   | The main view at the full width, over a strip of thumbnails. A narrow window wraps the strip into at most 3 rows.                                   |
+| `columns` | Views side by side at full height. Columns narrower than 160 px wrap into rows.                                                                     |
 
 A change of the views, their order, the layout or the main view moves each view from where it is to
 its new rectangle in 240 ms. A view is the same view while its player is asked for. A new view grows
@@ -158,6 +158,9 @@ Every push to `main` deploys to GitHub Pages at https://maxbittker.github.io/rs-
 (`.github/workflows/pages.yml`). The workflow syncs the cache from `https://rs-sdk.maxbittker.com` and
 defaults the feed to `wss://rs-sdk.maxbittker.com/worldfeed`. Set the `RS_SDK_SERVER` and
 `WORLD_FEED_URL` repository variables to point it elsewhere.
+
+A game update does not redeploy the site. Once the updated server is live, run the workflow
+(`gh workflow run pages.yml`) so the site gets the new map and models.
 
 Elsewhere, `yarn build` gives a static site. Copy `caches/` to `build/caches/` and host the result with:
 

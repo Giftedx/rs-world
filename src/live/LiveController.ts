@@ -3,13 +3,14 @@ import { TypeLoader } from "../rs/config/TypeLoader";
 import { NpcTypeLoader } from "../rs/config/npctype/NpcTypeLoader";
 import { SeqTypeLoader } from "../rs/config/seqtype/SeqTypeLoader";
 import { SpotAnimType } from "../rs/config/spotanimtype/SpotAnimType";
+import { VarManager } from "../rs/config/vartype/VarManager";
 import { SeqFrameLoader } from "../rs/model/seq/SeqFrameLoader";
 import { IndexedSprite } from "../rs/sprite/IndexedSprite";
+import { CameraFlight, MapAccess } from "./CameraFlight";
 import { LiveEntity, LivePlayer } from "./LiveEntity";
 import { LiveWorld } from "./LiveWorld";
 import { FeedStatus, WorldFeedClient } from "./WorldFeedClient";
 import { WorldState } from "./WorldState";
-import { FeedRoster, RosterPlayer } from "./protocol";
 import {
     CLIENT,
     CLIENT_FOLLOW_DISTANCE,
@@ -22,7 +23,7 @@ import {
     postTiming,
     resolveFollow,
 } from "./embed";
-import { CameraFlight, MapAccess } from "./CameraFlight";
+import { FeedRoster, RosterPlayer } from "./protocol";
 
 // Tiles streamed around the camera; the engine caps a subscription at 384 x 384, which a radius
 // of 188 plus the grid padding fills exactly. Past that, players come from the roster instead.
@@ -100,7 +101,14 @@ export class LiveController {
     canvas?: HTMLElement;
     // ?flight=0: time from a follow change until the destination squares are loaded.
     // A follow change being timed: until the flight has landed (or the jump is done) and nothing in view is blank.
-    private timing?: { mode: "flight" | "snap"; start: number; tiles: number; frames: number; blankFrames: number; holdFrames: number };
+    private timing?: {
+        mode: "flight" | "snap";
+        start: number;
+        tiles: number;
+        frames: number;
+        blankFrames: number;
+        holdFrames: number;
+    };
 
     // Bumped on any change the UI should re-render for.
     version: number = 0;
@@ -116,6 +124,7 @@ export class LiveController {
         seqTypeLoader: SeqTypeLoader,
         seqFrameLoader: SeqFrameLoader,
         spotAnimTypeLoader: TypeLoader<SpotAnimType> | undefined,
+        varManager: VarManager,
         readonly worldState?: WorldState,
         roster: boolean = true,
     ) {
@@ -124,6 +133,7 @@ export class LiveController {
             seqTypeLoader,
             seqFrameLoader,
             spotAnimTypeLoader,
+            varManager,
         );
         this.feedId = worldState?.newFeedId() ?? 0;
         this.feed = new WorldFeedClient(url, {
@@ -173,7 +183,12 @@ export class LiveController {
         if (world.rosterTick === -1) {
             return undefined;
         }
-        return { t: "roster", k: world.rosterTick, p: world.rosterPlayers, npcs: world.rosterNpcCount };
+        return {
+            t: "roster",
+            k: world.rosterTick,
+            p: world.rosterPlayers,
+            npcs: world.rosterNpcCount,
+        };
     }
 
     // Largest feed area radius in tiles; multi-view panes ask for less than a full view.
@@ -229,7 +244,14 @@ export class LiveController {
             else if (blank) tm.blankFrames++;
             // The map manager counts blanks for the previous camera; give it 3 frames after the move.
             if (!this.flight && tm.frames > 3 && !blank) {
-                postTiming(tm.mode, performance.now() - tm.start, tm.tiles, tm.frames, tm.blankFrames, tm.holdFrames);
+                postTiming(
+                    tm.mode,
+                    performance.now() - tm.start,
+                    tm.tiles,
+                    tm.frames,
+                    tm.blankFrames,
+                    tm.holdFrames,
+                );
                 this.timing = undefined;
             }
         }
@@ -296,7 +318,10 @@ export class LiveController {
         camera: Camera,
         getTileGroundY?: (level: number, fineX: number, fineZ: number) => number | undefined,
     ): boolean {
-        if (!this.pendingFollow || (this.world.rosterTick === -1 && this.world.players.size === 0)) {
+        if (
+            !this.pendingFollow ||
+            (this.world.rosterTick === -1 && this.world.players.size === 0)
+        ) {
             return false;
         }
         // The embedding page may ask for the hidden main account by marker; wait for the hidden list.
@@ -339,12 +364,17 @@ export class LiveController {
 
         // Already following someone else: fly there. From free camera fly too, once the scene has squares to
         // hold on screen; the first follow of an empty scene (page load) jumps straight in.
-        const fly = this.followName === undefined ? (this.maps?.visibleMapCount ?? 0) > 0 : this.followName.toLowerCase() !== key;
+        const fly =
+            this.followName === undefined
+                ? (this.maps?.visibleMapCount ?? 0) > 0
+                : this.followName.toLowerCase() !== key;
         if (FLIGHT && fly && this.flights) {
             this.flight?.cancel();
             const resolveFlightTarget = () => {
                 const p = this.world.findPlayer(name);
-                const r = p ? undefined : this.world.rosterPlayers.find((item) => item[1].toLowerCase() === key);
+                const r = p
+                    ? undefined
+                    : this.world.rosterPlayers.find((item) => item[1].toLowerCase() === key);
                 if (!p && !r) {
                     return undefined;
                 }
@@ -370,7 +400,14 @@ export class LiveController {
                 initialTargetY,
                 resolveFlightTarget,
             );
-            this.timing = { mode: "flight", start: performance.now(), tiles: this.flight.distance, frames: 0, blankFrames: 0, holdFrames: 0 };
+            this.timing = {
+                mode: "flight",
+                start: performance.now(),
+                tiles: this.flight.distance,
+                frames: 0,
+                blankFrames: 0,
+                holdFrames: 0,
+            };
             this.followName = name;
             this.followSlot = visible ? visible.id : -1;
             this.lastRosterJumpTick = this.world.rosterTick;
@@ -378,7 +415,14 @@ export class LiveController {
             return true;
         }
         if (this.followName !== undefined && this.flights) {
-            this.timing = { mode: "snap", start: performance.now(), tiles: Math.hypot(tileX - camera.getPosX(), tileZ - camera.getPosZ()), frames: 0, blankFrames: 0, holdFrames: 0 };
+            this.timing = {
+                mode: "snap",
+                start: performance.now(),
+                tiles: Math.hypot(tileX - camera.getPosX(), tileZ - camera.getPosZ()),
+                frames: 0,
+                blankFrames: 0,
+                holdFrames: 0,
+            };
         }
         this.flyTo(camera, tileX, tileZ, level, groundY);
         this.followName = name;
@@ -427,7 +471,8 @@ export class LiveController {
     unfollow(byUser: boolean = false): void {
         this.flight?.cancel();
         this.flight = undefined;
-        const wasFollowing = this.followName !== undefined || (byUser && this.pendingFollow !== undefined);
+        const wasFollowing =
+            this.followName !== undefined || (byUser && this.pendingFollow !== undefined);
         if (byUser) {
             this.pendingFollow = undefined;
         }
@@ -477,7 +522,13 @@ export class LiveController {
     }
 
     // Puts the orbit's default view on a tile, so the area streams in before the player is found.
-    private flyTo(camera: Camera, tileX: number, tileZ: number, level: number = 0, groundY?: number): void {
+    private flyTo(
+        camera: Camera,
+        tileX: number,
+        tileZ: number,
+        level: number = 0,
+        groundY?: number,
+    ): void {
         const distance = defaultFollowDistance();
         const pitch = defaultFollowPitch();
         camera.yaw = FOLLOW_YAW;

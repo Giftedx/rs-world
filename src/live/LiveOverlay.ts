@@ -1,4 +1,3 @@
-import { OTHER_NAME_ALPHA, getNameListVersion, isNameHidden, isNameHighlighted } from "./embed";
 import { vec4 } from "gl-matrix";
 
 import { Camera } from "../mapviewer/Camera";
@@ -8,6 +7,7 @@ import { LiveController } from "./LiveController";
 import { LiveEntity, LiveNpc, LivePlayer } from "./LiveEntity";
 import { FarPlayerLabel } from "./LiveEntityRenderer";
 import { clipSegment, groundColour, markers, shortValue } from "./Markers";
+import { OTHER_NAME_ALPHA, getNameListVersion, isNameHidden, isNameHighlighted } from "./embed";
 
 // What the markers layer needs from the renderer: the ground height at a fine position on a level, and an item name.
 export type OverlayExtra = {
@@ -178,7 +178,8 @@ export class LiveOverlay {
         const dx = e.x / 128 - camera.getPosX();
         const dz = e.z / 128 - camera.getPosZ();
         const isFollowed = e === followed;
-        const near = isFollowed || (Math.abs(dx) <= LABEL_DISTANCE && Math.abs(dz) <= LABEL_DISTANCE);
+        const near =
+            isFollowed || (Math.abs(dx) <= LABEL_DISTANCE && Math.abs(dz) <= LABEL_DISTANCE);
         const nameAlpha = isFollowed ? 1 : getFogVisibility(dx, dz, renderDistance, fogDepth);
 
         // An npc's mark decides whether its name shows; a player's mark only colours a name that shows anyway, so it is
@@ -186,9 +187,11 @@ export class LiveOverlay {
         const npcMark = isPlayer ? undefined : this.npcMarked.get(e);
         const showName =
             nameAlpha > 0 &&
-            (isFollowed || (isPlayer ? options.showPlayerNames : (options.showNpcNames || !!npcMark) && near));
+            (isFollowed ||
+                (isPlayer ? options.showPlayerNames : (options.showNpcNames || !!npcMark) && near));
         // Same windows as the client: health bar for 300 cycles after a hit, hitmarks 70.
-        const combat = near && options.showCombat && e.combatCycle > loopCycle + 100 && e.totalHealth > 0;
+        const combat =
+            near && options.showCombat && e.combatCycle > loopCycle + 100 && e.totalHealth > 0;
         const chat = near && options.showChat && e.chatMessage !== null && e.chatTimer > 0;
         const hitmarks = near && options.showCombat && hasActiveHitmark(e, loopCycle);
         const icons = this.scratchIcons;
@@ -339,6 +342,9 @@ export class LiveOverlay {
         }
         if (options.showNpcs) {
             for (const n of world.npcs.values()) {
+                if (!n.visibleType) {
+                    continue;
+                }
                 this.collectEntity(
                     n,
                     false,
@@ -369,12 +375,28 @@ export class LiveOverlay {
                 if (alpha <= 0 || isNameHidden(p.name)) {
                     continue;
                 }
-                if (!this.project(camera, p.x, p.groundY - p.height - 15, p.z, width, height, this.topTemp)) {
+                if (
+                    !this.project(
+                        camera,
+                        p.x,
+                        p.groundY - p.height - 15,
+                        p.z,
+                        width,
+                        height,
+                        this.topTemp,
+                    )
+                ) {
                     continue;
                 }
                 let entry = this.farNamePool[this.farNameUsed];
                 if (!entry) {
-                    entry = { name: p.name, alpha, distance: 0, top: { x: 0, y: 0 }, placed: false };
+                    entry = {
+                        name: p.name,
+                        alpha,
+                        distance: 0,
+                        top: { x: 0, y: 0 },
+                        placed: false,
+                    };
                     this.farNamePool.push(entry);
                 }
                 this.farNameUsed++;
@@ -416,7 +438,9 @@ export class LiveOverlay {
                 o.nameY = Math.min(o.nameY, o.chatY - CHAT_LINE);
             }
             const half = this.measure("plain", o.name) / 2;
-            if (!this.occupy(o.top.x - half, o.nameY - 12, o.top.x + half, o.nameY + 2, o.followed)) {
+            if (
+                !this.occupy(o.top.x - half, o.nameY - 12, o.top.x + half, o.nameY + 2, o.followed)
+            ) {
                 o.name = undefined;
             }
         }
@@ -432,7 +456,19 @@ export class LiveOverlay {
         const drawMarks = !!extra && hasMarkers(controller, npcMarked, isCompact);
         const key = this.key;
         key.length = 0;
-        frameKey(key, controller, camera, targetW, targetH, maxLevel, drawMarks ? extra : undefined, npcMarked, overlays, farNames, isCompact);
+        frameKey(
+            key,
+            controller,
+            camera,
+            targetW,
+            targetH,
+            maxLevel,
+            drawMarks ? extra : undefined,
+            npcMarked,
+            overlays,
+            farNames,
+            isCompact,
+        );
         if (this.drawn && sameKey(key, this.drawnKey)) {
             this.skipped++;
             return;
@@ -447,7 +483,16 @@ export class LiveOverlay {
 
         // 4. Draw back to front: markers on the ground, names, health bars, hitmarks, then chat on top like the client.
         if (drawMarks) {
-            this.drawMarkers(controller, camera, extra!, maxLevel, width, height, npcMarked, isCompact);
+            this.drawMarkers(
+                controller,
+                camera,
+                extra!,
+                maxLevel,
+                width,
+                height,
+                npcMarked,
+                isCompact,
+            );
         }
         ctx.textAlign = "center";
         ctx.textBaseline = "alphabetic";
@@ -498,7 +543,12 @@ export class LiveOverlay {
                 if (!o.combat) continue;
                 const fill = Math.min(((o.e.health * 30) / o.e.totalHealth) | 0, 30);
                 if (fill < 30) {
-                    ctx.fillRect(Math.round(o.top.x) - 15 + fill, Math.round(o.top.y) - 3, 30 - fill, 5);
+                    ctx.fillRect(
+                        Math.round(o.top.x) - 15 + fill,
+                        Math.round(o.top.y) - 3,
+                        30 - fill,
+                        5,
+                    );
                 }
             }
         }
@@ -506,7 +556,17 @@ export class LiveOverlay {
             const o = overlays[i];
             if (o.hitmarks) {
                 const groundY = getGroundY(o.e)!;
-                if (this.project(camera, o.e.x, groundY - o.e.height / 2, o.e.z, width, height, this.hitPos)) {
+                if (
+                    this.project(
+                        camera,
+                        o.e.x,
+                        groundY - o.e.height / 2,
+                        o.e.z,
+                        width,
+                        height,
+                        this.hitPos,
+                    )
+                ) {
                     this.drawHitmarks(controller, o.e, this.hitPos, loopCycle);
                 }
             }
@@ -534,15 +594,31 @@ export class LiveOverlay {
         const ctx = this.ctx;
         const cx = camera.getPosX();
         const cz = camera.getPosZ();
-        const near = (x: number, z: number, d: number = MARKER_DISTANCE) => Math.abs(x - cx) <= d && Math.abs(z - cz) <= d;
-        const point = (tx: number, tz: number, l: number, out: ScreenPos): ScreenPos | undefined => {
+        const near = (x: number, z: number, d: number = MARKER_DISTANCE) =>
+            Math.abs(x - cx) <= d && Math.abs(z - cz) <= d;
+        const point = (
+            tx: number,
+            tz: number,
+            l: number,
+            out: ScreenPos,
+        ): ScreenPos | undefined => {
             const fx = Math.round(tx * 128);
             const fz = Math.round(tz * 128);
             const y = extra.groundAt(fx, fz, l);
-            return y === undefined ? undefined : this.project(camera, fx, y, fz, width, height, out);
+            return y === undefined
+                ? undefined
+                : this.project(camera, fx, y, fz, width, height, out);
         };
         const c = this.tilePts;
-        const tile = (x: number, z: number, l: number, size: number, colour: string, fill: boolean, text?: string) => {
+        const tile = (
+            x: number,
+            z: number,
+            l: number,
+            size: number,
+            colour: string,
+            fill: boolean,
+            text?: string,
+        ) => {
             if (
                 !point(x, z, l, c[0]) ||
                 !point(x + size, z, l, c[1]) ||
@@ -622,7 +698,8 @@ export class LiveOverlay {
         }
         ctx.lineWidth = 2;
         for (const t of markers.tiles) {
-            if (t.l <= top && near(t.x, t.z)) tile(t.x, t.z, t.l, t.size, t.colour, !!t.fill, t.label);
+            if (t.l <= top && near(t.x, t.z))
+                tile(t.x, t.z, t.l, t.size, t.colour, !!t.fill, t.label);
         }
         for (const [n, colour] of npcMarked) {
             const size = n.size || 1;
@@ -681,7 +758,8 @@ export class LiveOverlay {
                     const name = extra.objName(id);
                     if (!name) continue;
                     const lower = name.toLowerCase();
-                    const price = markers.groundPrices.get(lower) ?? (lower === "coins" ? 1 : undefined);
+                    const price =
+                        markers.groundPrices.get(lower) ?? (lower === "coins" ? 1 : undefined);
                     const value = price === undefined ? undefined : price * count;
                     if (value !== undefined && value < markers.groundMin) continue;
                     const text =
@@ -715,10 +793,14 @@ export class LiveOverlay {
     }
 
     private npcLabel(npc: LiveNpc): string {
-        let label = this.npcLabels.get(npc.npcType);
+        const type = npc.visibleType;
+        if (!type) {
+            return "";
+        }
+        let label = this.npcLabels.get(type);
         if (label === undefined) {
             label = formatNpcName(npc);
-            this.npcLabels.set(npc.npcType, label);
+            this.npcLabels.set(type, label);
         }
         return label;
     }
@@ -767,7 +849,8 @@ export class LiveOverlay {
             }
             const ctx = this.ctx;
             const previous = ctx.font;
-            ctx.font = font === "bold" ? "16px 'OSRS Bold', sans-serif" : "16px 'OSRS Small', sans-serif";
+            ctx.font =
+                font === "bold" ? "16px 'OSRS Bold', sans-serif" : "16px 'OSRS Small', sans-serif";
             width = ctx.measureText(text).width;
             ctx.font = previous;
             this.textWidths.set(key, width);
@@ -807,7 +890,12 @@ export class LiveOverlay {
 
     // Client.drawEntityOverlays: sprite at (x - 12, y - 12), damage in the 11px font centred
     // at y + 4 in black, then one pixel up and left in white.
-    private drawHitmarks(controller: LiveController, e: LiveEntity, pos: ScreenPos, loopCycle: number): void {
+    private drawHitmarks(
+        controller: LiveController,
+        e: LiveEntity,
+        pos: ScreenPos,
+        loopCycle: number,
+    ): void {
         const ctx = this.ctx;
         ctx.font = "16px 'OSRS Small', sans-serif";
         for (let i = 0; i < 4; i++) {
@@ -903,7 +991,11 @@ export class LiveOverlay {
 }
 
 // True when the markers layer has something to draw.
-function hasMarkers(controller: LiveController, npcMarked: Map<LiveEntity, string>, compact: boolean): boolean {
+function hasMarkers(
+    controller: LiveController,
+    npcMarked: Map<LiveEntity, string>,
+    compact: boolean,
+): boolean {
     const state = controller.worldState;
     return (
         markers.lines.length > 0 ||
@@ -938,7 +1030,12 @@ function frameKey(
     if (marks) {
         const m = camera.viewProjMatrix;
         for (let i = 0; i < 16; i++) key.push(m[i]);
-        key.push(maxLevel, marks.groundVersion(), controller.worldState?.objVersion ?? -1, npcMarked.size);
+        key.push(
+            maxLevel,
+            marks.groundVersion(),
+            controller.worldState?.objVersion ?? -1,
+            npcMarked.size,
+        );
         for (const n of npcMarked.keys()) key.push(n.x, n.z, n.level, n.size);
         if (markers.players.size > 0) {
             for (const p of world.players.values()) {
@@ -957,7 +1054,17 @@ function frameKey(
         const o = overlays[i];
         const e = o.e;
         const chat = o.chatY !== undefined;
-        key.push(o.name ?? "", o.top.x, o.top.y, o.nameY, o.nameColour, o.nameAlpha, o.combat ? 1 : 0, o.hitmarks ? 1 : 0, chat ? 1 : 0);
+        key.push(
+            o.name ?? "",
+            o.top.x,
+            o.top.y,
+            o.nameY,
+            o.nameColour,
+            o.nameAlpha,
+            o.combat ? 1 : 0,
+            o.hitmarks ? 1 : 0,
+            chat ? 1 : 0,
+        );
         key.push(o.headIcons.length);
         for (let j = 0; j < o.headIcons.length; j++) key.push(o.headIcons[j]);
         if (o.combat) key.push(e.health, e.totalHealth);
@@ -999,10 +1106,18 @@ function hasActiveHitmark(e: LiveEntity, loopCycle: number): boolean {
 
 // How much of a point (tiles from the camera) the fog leaves visible, 1 clear to 0 gone: the
 // shaders' rounded-box fog, 1 - fogFactorLinear(-sdRoundedBox(...), 0, fogDepth).
-function getFogVisibility(dx: number, dz: number, renderDistance: number, fogDepth: number): number {
+function getFogVisibility(
+    dx: number,
+    dz: number,
+    renderDistance: number,
+    fogDepth: number,
+): number {
     const qx = Math.abs(dx) - renderDistance + FOG_CORNER_ROUNDING;
     const qz = Math.abs(dz) - renderDistance + FOG_CORNER_ROUNDING;
-    const sd = Math.min(Math.max(qx, qz), 0) + Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) - FOG_CORNER_ROUNDING;
+    const sd =
+        Math.min(Math.max(qx, qz), 0) +
+        Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) -
+        FOG_CORNER_ROUNDING;
     return Math.min(Math.max(-sd / fogDepth, 0), 1);
 }
 
@@ -1022,7 +1137,7 @@ function fillHeadIcons(e: LiveEntity, out: number[]): void {
             }
         }
     } else if (e instanceof LiveNpc) {
-        const icon = e.npcType?.headIconPrayer ?? -1;
+        const icon = e.visibleType?.headIconPrayer ?? -1;
         if (icon >= 0) {
             out.push(icon);
         }
