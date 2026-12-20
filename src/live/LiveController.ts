@@ -305,8 +305,7 @@ export class LiveController {
             return [player.x / 128, player.z / 128];
         }
         if (this.followName) {
-            const key = this.followName.toLowerCase();
-            const entry = this.world.rosterPlayers.find((p) => p[1].toLowerCase() === key);
+            const entry = this.world.findRosterPlayer(this.followName);
             if (entry) {
                 return [entry[2] + 0.5, entry[3] + 0.5];
             }
@@ -350,7 +349,7 @@ export class LiveController {
     ): boolean {
         const key = name.toLowerCase();
         const visible = this.world.findPlayer(name);
-        const entry = this.world.rosterPlayers.find((p) => p[1].toLowerCase() === key);
+        const entry = this.world.findRosterPlayer(name);
         if (!visible && !entry) {
             return false;
         }
@@ -372,9 +371,7 @@ export class LiveController {
             this.flight?.cancel();
             const resolveFlightTarget = () => {
                 const p = this.world.findPlayer(name);
-                const r = p
-                    ? undefined
-                    : this.world.rosterPlayers.find((item) => item[1].toLowerCase() === key);
+                const r = p ? undefined : this.world.findRosterPlayer(name);
                 if (!p && !r) {
                     return undefined;
                 }
@@ -517,8 +514,7 @@ export class LiveController {
         if (player) {
             return player.level;
         }
-        const name = this.followName.toLowerCase();
-        return this.world.rosterPlayers.find((p) => p[1].toLowerCase() === name)?.[4];
+        return this.world.findRosterPlayer(this.followName)?.[4];
     }
 
     // Puts the orbit's default view on a tile, so the area streams in before the player is found.
@@ -561,8 +557,7 @@ export class LiveController {
             }
         }
         if (!player) {
-            const name = this.followName.toLowerCase();
-            const entry = this.world.rosterPlayers.find((p) => p[1].toLowerCase() === name);
+            const entry = this.world.findRosterPlayer(this.followName);
             if (!entry) {
                 return;
             }

@@ -48,12 +48,15 @@ const HITMARK_OFFSETS: [number, number][] = [
 
 // Overhead icons stack in 25px steps, from 30px above the health bar anchor, like the client.
 const HEAD_ICON_STEP = 25;
+const FONT_PLAIN = "16px 'OSRS Small', sans-serif";
+const FONT_BOLD = "16px 'OSRS Bold', sans-serif";
 
 type ScreenPos = { x: number; y: number };
 
 type OverlayEntity = {
     e: LiveEntity;
     distance: number;
+    groundY: number;
     followed: boolean;
     top: ScreenPos;
     head: ScreenPos;
@@ -111,6 +114,7 @@ export class LiveOverlay {
     private npcMarked: Map<LiveEntity, string> = new Map();
     private objCounts: Map<number, number> = new Map();
     private groundRows: { text: string; colour: string; sortValue: number }[] = [];
+    private groundRowPool: { text: string; colour: string; sortValue: number }[] = [];
     private overlayPool: OverlayEntity[] = [];
     private overlays: OverlayEntity[] = [];
     private overlayUsed: number = 0;
@@ -154,6 +158,7 @@ export class LiveOverlay {
         this.npcMarked.clear();
         this.objCounts.clear();
         this.groundRows.length = 0;
+        this.groundRowPool.length = 0;
         this.overlays.length = 0;
         this.overlayPool.length = 0;
         this.farNames.length = 0;
@@ -221,7 +226,8 @@ export class LiveOverlay {
         if (groundY === undefined) {
             return;
         }
-        const marked = isPlayer ? markers.playerColour(e.getName()) : npcMark;
+        const playerName = isPlayer ? e.getName() : undefined;
+        const marked = isPlayer ? markers.playerColour(playerName) : npcMark;
         // The client anchors the health bar 15 units above the head and chat at the head.
         if (
             !this.project(camera, e.x, groundY - e.height - 15, e.z, width, height, this.topTemp) ||
@@ -235,6 +241,7 @@ export class LiveOverlay {
             item = {
                 e,
                 distance: 0,
+                groundY: 0,
                 followed: false,
                 top: { x: 0, y: 0 },
                 head: { x: 0, y: 0 },
@@ -252,26 +259,28 @@ export class LiveOverlay {
         this.overlayUsed++;
         item.e = e;
         item.distance = dx * dx + dz * dz;
+        item.groundY = groundY;
         item.followed = isFollowed;
         item.top.x = this.topTemp.x;
         item.top.y = this.topTemp.y;
         item.head.x = this.headTemp.x;
         item.head.y = this.headTemp.y;
         item.name =
-            showName && !(isPlayer && isNameHidden(e.getName()))
+            showName && !(isPlayer && isNameHidden(playerName))
                 ? isPlayer
-                    ? e.getName()
+                    ? playerName
                     : this.npcLabel(e as LiveNpc)
                 : undefined;
         const npcCombat =
             !isPlayer && !marked && followed && followed.combatLevel > 0
                 ? ((e as LiveNpc).visibleType?.combatLevel ?? -1)
                 : -1;
+        const highlighted = isPlayer && isNameHighlighted(playerName);
         item.nameColour = isFollowed
             ? "#ff981f"
             : marked
               ? marked
-              : isPlayer && isNameHighlighted(e.getName())
+              : highlighted
                 ? "#ffc21a"
                 : isPlayer
                   ? "#ffffff"
@@ -279,7 +288,7 @@ export class LiveOverlay {
                     ? combatLevelColour(npcCombat, followed.combatLevel)
                     : "#ffff00";
         item.nameAlpha =
-            isFollowed || !isPlayer || !!marked || isNameHighlighted(e.getName())
+            isFollowed || !isPlayer || !!marked || highlighted
                 ? nameAlpha
                 : nameAlpha * OTHER_NAME_ALPHA;
         item.nameY = item.top.y - 8;
@@ -519,7 +528,7 @@ export class LiveOverlay {
         }
         ctx.textAlign = "center";
         ctx.textBaseline = "alphabetic";
-        ctx.font = "16px 'OSRS Small', sans-serif";
+        ctx.font = FONT_PLAIN;
         for (let i = farNames.length - 1; i >= 0; i--) {
             const n = farNames[i];
             if (n.placed) {
@@ -554,7 +563,7 @@ export class LiveOverlay {
             const o = overlays[i];
             if (!o.combat) continue;
             anyCombat = true;
-            const fill = Math.min(((o.e.health * 30) / o.e.totalHealth) | 0, 30);
+            const fill = Math.max(0, Math.min(((o.e.health * 30) / o.e.totalHealth) | 0, 30));
             if (fill > 0) {
                 ctx.fillRect(Math.round(o.top.x) - 15, Math.round(o.top.y) - 3, fill, 5);
             }
@@ -564,7 +573,7 @@ export class LiveOverlay {
             for (let i = overlays.length - 1; i >= 0; i--) {
                 const o = overlays[i];
                 if (!o.combat) continue;
-                const fill = Math.min(((o.e.health * 30) / o.e.totalHealth) | 0, 30);
+                const fill = Math.max(0, Math.min(((o.e.health * 30) / o.e.totalHealth) | 0, 30));
                 if (fill < 30) {
                     ctx.fillRect(
                         Math.round(o.top.x) - 15 + fill,
@@ -578,12 +587,11 @@ export class LiveOverlay {
         for (let i = overlays.length - 1; i >= 0; i--) {
             const o = overlays[i];
             if (o.hitmarks) {
-                const groundY = getGroundY(o.e)!;
                 if (
                     this.project(
                         camera,
                         o.e.x,
-                        groundY - o.e.height / 2,
+                        o.groundY - o.e.height / 2,
                         o.e.z,
                         width,
                         height,
@@ -676,7 +684,7 @@ export class LiveOverlay {
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
         ctx.textAlign = "center";
-        ctx.font = "16px 'OSRS Small', sans-serif";
+        ctx.font = FONT_PLAIN;
         // Lines follow the ground: the part within MARKER_DISTANCE of the camera, one point a tile.
         for (const line of markers.lines) {
             if (line.l > top) continue;
@@ -777,7 +785,9 @@ export class LiveOverlay {
                 counts.clear();
                 for (const o of t.objs) counts.set(o.id, (counts.get(o.id) ?? 0) + o.count);
                 const rows = this.groundRows;
+                const rowPool = this.groundRowPool;
                 rows.length = 0;
+                let rowUsed = 0;
                 for (const [id, count] of counts) {
                     const name = extra.objName(id);
                     if (!name) continue;
@@ -790,11 +800,19 @@ export class LiveOverlay {
                         name +
                         (count > 1 ? " (" + count + ")" : "") +
                         (value !== undefined ? " (" + shortValue(value) + " gp)" : "");
-                    rows.push({
-                        text,
-                        colour: value === undefined ? "#ffffff" : groundColour(value),
-                        sortValue: value ?? -1,
-                    });
+                    const colour = value === undefined ? "#ffffff" : groundColour(value);
+                    const sortValue = value ?? -1;
+                    let row = rowPool[rowUsed];
+                    if (!row) {
+                        row = { text, colour, sortValue };
+                        rowPool.push(row);
+                    } else {
+                        row.text = text;
+                        row.colour = colour;
+                        row.sortValue = sortValue;
+                    }
+                    rowUsed++;
+                    rows.push(row);
                 }
                 if (rows.length > 1) {
                     rows.sort((a, b) => b.sortValue - a.sortValue);
@@ -868,13 +886,9 @@ export class LiveOverlay {
         const key = font + text;
         let width = this.textWidths.get(key);
         if (width === undefined) {
-            if (this.textWidths.size > 4096) {
-                this.textWidths.clear();
-            }
             const ctx = this.ctx;
             const previous = ctx.font;
-            ctx.font =
-                font === "bold" ? "16px 'OSRS Bold', sans-serif" : "16px 'OSRS Small', sans-serif";
+            ctx.font = font === "bold" ? FONT_BOLD : FONT_PLAIN;
             width = ctx.measureText(text).width;
             ctx.font = previous;
             if (this.textWidths.size >= 2000) {
@@ -888,7 +902,7 @@ export class LiveOverlay {
     private drawChat(e: LiveEntity, x: number, y: number, loopCycle: number): void {
         const ctx = this.ctx;
         const text = e.chatMessage ?? "";
-        ctx.font = "16px 'OSRS Bold', sans-serif";
+        ctx.font = FONT_BOLD;
         let colour = CHAT_COLOURS[0];
         if (e.chatColour < CHAT_COLOURS.length) {
             colour = CHAT_COLOURS[e.chatColour];
@@ -924,7 +938,7 @@ export class LiveOverlay {
         loopCycle: number,
     ): void {
         const ctx = this.ctx;
-        ctx.font = "16px 'OSRS Small', sans-serif";
+        ctx.font = FONT_PLAIN;
         for (let i = 0; i < 4; i++) {
             if (e.damageCycles[i] <= loopCycle) {
                 continue;

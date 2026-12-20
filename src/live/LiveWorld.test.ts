@@ -142,3 +142,27 @@ test("findPlayer maintains case-insensitive index across replacements, removals,
     world.clear();
     expect(world.findPlayer("carol")).toBeUndefined();
 });
+
+test("findRosterPlayer tracks full rosters, delta joins/moves/leaves, and slot name reuse in O(1)", () => {
+    const loader = { load: (id: number) => TYPES[id] } as any;
+    const world = new LiveWorld(loader, {} as any, {} as any, undefined, {} as any);
+    const alice = [1, "Alice", 3200, 3200, 0, 50] as [number, string, number, number, number, number];
+    const bob = [2, "Bob", 3210, 3210, 0, 75] as [number, string, number, number, number, number];
+    world.applyRoster({ t: "roster", k: 1, npcs: 0, p: [alice, bob] });
+    expect(world.findRosterPlayer("ALICE")).toBe(alice);
+    expect(world.findRosterPlayer("bob")).toBe(bob);
+
+    // Move delta updates the same tuple in place, leave drops Alice, join replaces slot 2 with Carol.
+    world.applyRoster({
+        t: "roster",
+        d: 1,
+        k: 2,
+        npcs: 0,
+        lv: [1],
+        j: [[2, "Carol", 3220, 3225, 1, 90]],
+        m: [[2, 3221, 3226, 2, 91]],
+    });
+    expect(world.findRosterPlayer("alice")).toBeUndefined();
+    expect(world.findRosterPlayer("bob")).toBeUndefined();
+    expect(world.findRosterPlayer("carol")).toEqual([2, "Carol", 3221, 3226, 2, 91]);
+});

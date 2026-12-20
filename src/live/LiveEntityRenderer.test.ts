@@ -148,3 +148,87 @@ test("getGroundHeight writes into the object it is given", () => {
     expect(out).toEqual({ y: 0, plane: 0 });
     expect(getGroundHeight(mapManager, 0, 3200 * 128, 3200 * 128)).toEqual({ y: 0, plane: 0 });
 });
+
+test("getSpotPage skips spotAnimTypeLoader.load when the baked page is cached", () => {
+    const load = jest.fn(() => ({ sequenceId: 77 }));
+    const w = world();
+    w.spotAnimTypeLoader = { load };
+    const { r } = renderer(w);
+    const noop = {
+        vertexAttributeBuffer() {
+            return this;
+        },
+        indexBuffer() {
+            return this;
+        },
+        uniformBlock() {
+            return this;
+        },
+        delete() {},
+    };
+    (r as any).app = {
+        createInterleavedBuffer: () => noop,
+        createIndexBuffer: () => noop,
+        createVertexArray: () => noop,
+        createDrawCall: () => noop,
+    };
+
+    // Populate spotPageKeys and cache a real EntityAnimPage via createPage.
+    (r as any).getSpotPage(42);
+    expect(load).toHaveBeenCalledTimes(1);
+    const key = "s42@77";
+    expect((r as any).spotPageKeys.get(42)).toBe(key);
+    const cachedPage = (r as any).createPage({
+        key,
+        vertices: new Uint32Array(3),
+        indices: new Int32Array(3),
+        frames: [[0, 3, 1]],
+        framesAlpha: undefined,
+        frameHeights: new Int16Array([10]),
+    });
+    (r as any).pages.set(key, cachedPage);
+
+    expect((r as any).getSpotPage(42)).toBe(cachedPage);
+    expect((r as any).getSpotPage(42)).toBe(cachedPage);
+    // Loader was only consulted before the page became ready.
+    expect(load).toHaveBeenCalledTimes(1);
+});
+
+test("render grows multi-draw typed arrays geometrically instead of exact-count reallocations", () => {
+    const w = world();
+    const { r } = renderer(w);
+    const drawCall = {
+        offsets: new Int32Array(1),
+        numElements: new Int32Array(1),
+        numInstances: new Int32Array(1),
+        numDraws: 0,
+        drawCountsFromVertexArray: true,
+        uniform() {
+            return this;
+        },
+        texture() {
+            return this;
+        },
+    };
+    const page = {
+        frames: [[0, 3, 1]],
+        framesAlpha: undefined,
+        drawCall,
+    };
+    (r as any).dataTexture = {};
+    (r as any).pageRuns = [{ page, start: 0, count: 5 }];
+    (r as any).items = Array.from({ length: 5 }, () => ({ frame: 0 }));
+    const draw = jest.fn();
+    r.render(false, {} as any, {} as any, draw);
+    expect(drawCall.offsets.length).toBeGreaterThanOrEqual(16);
+    expect(drawCall.numElements.length).toBeGreaterThanOrEqual(16);
+    expect(drawCall.numInstances.length).toBeGreaterThanOrEqual(16);
+    expect(draw).toHaveBeenCalledTimes(1);
+
+    const prevOffsets = drawCall.offsets;
+    (r as any).pageRuns = [{ page, start: 0, count: 6 }];
+    (r as any).items = Array.from({ length: 6 }, () => ({ frame: 0 }));
+    r.render(false, {} as any, {} as any, draw);
+    // Growing from 5 to 6 reuses the geometrically sized array with zero reallocation.
+    expect(drawCall.offsets).toBe(prevOffsets);
+});
