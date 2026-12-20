@@ -1,7 +1,7 @@
 // Unit tests for the name overlay: a frame that would draw what the canvas already shows leaves the canvas as it is.
 import { Camera } from "../mapviewer/Camera";
-import { LivePlayer } from "./LiveEntity";
-import { LiveOverlay } from "./LiveOverlay";
+import { LiveNpc, LivePlayer } from "./LiveEntity";
+import { LiveOverlay, combatLevelColour } from "./LiveOverlay";
 import { markers } from "./Markers";
 
 const METHODS = new Set([
@@ -214,6 +214,42 @@ test("compact mode suppresses floor item labels while full view declutters and c
         const textCalls = calls.filter((c) => c === "fillText").length;
         expect(textCalls).toBeGreaterThan(0);
         expect(textCalls).toBeLessThanOrEqual(8);
+    } finally {
+        markers.setOverlay({});
+    }
+});
+
+test("combatLevelColour matches RuneLite NPC level delta gradient and preserves marked NPC colours", () => {
+    expect(combatLevelColour(100, 80)).toBe("#ff3030");
+    expect(combatLevelColour(88, 80)).toBe("#ff5000");
+    expect(combatLevelColour(85, 80)).toBe("#ff8000");
+    expect(combatLevelColour(80, 80)).toBe("#ffff00");
+    expect(combatLevelColour(75, 80)).toBe("#b0ff00");
+    expect(combatLevelColour(72, 80)).toBe("#60ff00");
+    expect(combatLevelColour(60, 80)).toBe("#00ff00");
+
+    const followed = player(1, "Hero", 3200, 3200);
+    followed.combatLevel = 50;
+    const npc = new LiveNpc(2);
+    npc.x = 3200 * 128 + 64;
+    npc.z = 3200 * 128 + 64;
+    (npc as any).visibleType = { id: 1615, name: "Abyssal demon", combatLevel: 124 };
+    const live = {
+        ...controller([followed]),
+        options: { ...controller([]).options, showNpcNames: true },
+        world: { players: new Map([[1, followed]]), npcs: new Map([[2, npc]]), loopCycle: 0 },
+        getFollowed: () => followed,
+    } as any;
+    const camera = followCamera();
+    overlay.draw(live, camera, ground, 3, 64, 8, []);
+    const unmarked = (overlay as any).overlays.find((o: any) => o.e === npc);
+    expect(unmarked?.nameColour).toBe("#ff3030");
+
+    markers.setOverlay({ npcs: [{ types: [1615], colour: "#00ffff" }] });
+    try {
+        overlay.draw(live, camera, ground, 3, 64, 8, []);
+        const marked = (overlay as any).overlays.find((o: any) => o.e === npc);
+        expect(marked?.nameColour).toBe("#00ffff");
     } finally {
         markers.setOverlay({});
     }

@@ -77,7 +77,7 @@ export interface WorldMapMarker {
 }
 
 export interface WorldMapProps {
-    onDoubleClick: (x: number, y: number) => void;
+    onDoubleClick: (x: number, y: number, level?: number) => void;
 
     getPosition: () => Position;
     loadMapImageUrl: (mapX: number, mapY: number) => string | undefined;
@@ -105,6 +105,7 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
     const [startPos, setStartPos] = useState<Position>({ x: 0, y: 0 });
 
     const [pos, setPos] = useState(getPosition);
+    const [selectedLevel, setSelectedLevel] = useState<number | undefined>(undefined);
     const [tileSizeIndex, setTileSizeIndex] = useState(TILE_SIZES.indexOf(DEFAULT_TILE_SIZE));
 
     const [images, setImages] = useState<JSX.Element[]>([]);
@@ -209,7 +210,7 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
         const deltaX = (offsetX - halfWidth) / tileSize + 0.5;
         const deltaY = (halfHeight - offsetY) / tileSize + 0.5;
 
-        props.onDoubleClick(cameraX + deltaX, cameraY + deltaY);
+        props.onDoubleClick(cameraX + deltaX, cameraY + deltaY, selectedLevel);
     };
 
     function startDragging(startX: number, startY: number) {
@@ -319,6 +320,7 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
                 x: location.coords[0],
                 y: location.coords[1],
             });
+            setSelectedLevel(location.coords[2]);
             setTileSizeIndex(TILE_SIZES.indexOf(getTileSize(location.size)));
         }
     }, []);

@@ -270,8 +270,8 @@ export function MapViewerContainer({ mapViewer }: MapViewerContainerProps): JSX.
     }, [renderer]);
 
     const onMapClicked = useCallback(
-        (x: number, y: number) => {
-            mapViewer.panTo(x, y);
+        (x: number, y: number, level?: number) => {
+            mapViewer.panTo(x, y, level);
             closeWorldMap();
         },
         [mapViewer, closeWorldMap],
