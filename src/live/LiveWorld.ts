@@ -36,6 +36,7 @@ export class LiveWorld {
     ticksReceived: number = 0;
 
     rosterPlayers: RosterPlayer[] = [];
+    private rosterBySlot: Map<number, RosterPlayer> = new Map();
     rosterNpcCount: number = 0;
     rosterTick: number = -1;
     // Roster players, for drawing those outside the streamed area.
@@ -100,11 +101,8 @@ export class LiveWorld {
         let players: RosterPlayer[];
         if (msg.d) {
             // Changes since the previous roster on this connection (the server always sends a
-            // full one first). Changed entries are new arrays; unchanged ones are shared.
-            const bySlot = new Map<number, RosterPlayer>();
-            for (const entry of this.rosterPlayers) {
-                bySlot.set(entry[0], entry);
-            }
+            // full one first). Reuse rosterBySlot across deltas to avoid rebuilding the whole map.
+            const bySlot = this.rosterBySlot;
             for (const slot of msg.lv) {
                 bySlot.delete(slot);
             }
@@ -117,8 +115,13 @@ export class LiveWorld {
                     bySlot.set(slot, [slot, old[1], x, z, level, combat ?? old[5]]);
                 }
             }
-            players = [...bySlot.values()];
+            players = Array.from(bySlot.values());
         } else {
+            const bySlot = this.rosterBySlot;
+            bySlot.clear();
+            for (const entry of msg.p) {
+                bySlot.set(entry[0], entry);
+            }
             players = msg.p;
         }
         this.rosterPlayers = players;

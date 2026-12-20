@@ -41,3 +41,48 @@ test("a hidden npc has nothing to show", () => {
 test("any other npc is shown as itself", () => {
     expect(npcFor(4).visibleType?.id).toBe(4);
 });
+
+test("applyRoster reuses slot index across deltas and survives area-stream resets", () => {
+    const loader = { load: (id: number) => TYPES[id] } as any;
+    const world = new LiveWorld(loader, {} as any, {} as any, undefined, {} as any);
+    world.applyRoster({
+        t: "roster",
+        k: 10,
+        npcs: 5,
+        p: [
+            [1, "Alice", 3200, 3200, 0, 50],
+            [2, "Bob", 3210, 3210, 0, 75],
+        ],
+    });
+    expect(world.rosterPlayers).toEqual([
+        [1, "Alice", 3200, 3200, 0, 50],
+        [2, "Bob", 3210, 3210, 0, 75],
+    ]);
+
+    world.applyTick({ t: "tick", k: 11, ms: 400, reset: 1 });
+    world.applyRoster({
+        t: "roster",
+        d: 1,
+        k: 12,
+        npcs: 6,
+        lv: [1],
+        j: [[3, "Carol", 3220, 3220, 1, 90]],
+        m: [[2, 3212, 3215, 0, 76]],
+    });
+    expect(world.rosterPlayers).toEqual([
+        [2, "Bob", 3212, 3215, 0, 76],
+        [3, "Carol", 3220, 3220, 1, 90],
+    ]);
+
+    // Second delta moves Carol without combat override and drops Bob.
+    world.applyRoster({
+        t: "roster",
+        d: 1,
+        k: 13,
+        npcs: 6,
+        lv: [2],
+        j: [],
+        m: [[3, 3225, 3225, 1, undefined as any]],
+    });
+    expect(world.rosterPlayers).toEqual([[3, "Carol", 3225, 3225, 1, 90]]);
+});
