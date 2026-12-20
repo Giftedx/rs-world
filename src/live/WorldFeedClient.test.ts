@@ -162,3 +162,20 @@ test("online event and visibility restore wake a backed-off socket immediately",
     expect(FakeSocket.made).toHaveLength(4);
     feed.close();
 });
+
+test("heartbeat sends static ping payload and swallows send errors on closing sockets", () => {
+    const feed = new WorldFeedClient("ws://feed/worldfeed", handlers() as any);
+    feed.connect();
+    const ws = FakeSocket.made[0];
+    ws.open();
+
+    jest.advanceTimersByTime(30_000);
+    expect(ws.sent).toEqual(['{"t":"ping"}']);
+
+    ws.send = () => {
+        throw new Error("socket closing");
+    };
+    expect(() => jest.advanceTimersByTime(30_000)).not.toThrow();
+    expect(() => feed.setArea(3200, 3200, 32, 32)).not.toThrow();
+    feed.close();
+});

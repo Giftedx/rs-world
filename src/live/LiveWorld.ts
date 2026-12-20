@@ -38,6 +38,7 @@ export class LiveWorld {
 
     rosterPlayers: RosterPlayer[] = [];
     private rosterBySlot: Map<number, RosterPlayer> = new Map();
+    private rosterByName: Map<string, RosterPlayer> = new Map();
     rosterNpcCount: number = 0;
     rosterTick: number = -1;
     // Roster players, for drawing those outside the streamed area.
@@ -114,11 +115,27 @@ export class LiveWorld {
             // Changes since the previous roster on this connection (the server always sends a
             // full one first). Reuse rosterBySlot across deltas to avoid rebuilding the whole map.
             const bySlot = this.rosterBySlot;
+            const byName = this.rosterByName;
             for (const slot of msg.lv) {
-                bySlot.delete(slot);
+                const old = bySlot.get(slot);
+                if (old) {
+                    const key = old[1].toLowerCase();
+                    if (byName.get(key) === old) {
+                        byName.delete(key);
+                    }
+                    bySlot.delete(slot);
+                }
             }
             for (const entry of msg.j) {
+                const old = bySlot.get(entry[0]);
+                if (old) {
+                    const oldKey = old[1].toLowerCase();
+                    if (byName.get(oldKey) === old) {
+                        byName.delete(oldKey);
+                    }
+                }
                 bySlot.set(entry[0], entry);
+                byName.set(entry[1].toLowerCase(), entry);
             }
             for (const [slot, x, z, level, combat] of msg.m) {
                 const old = bySlot.get(slot);
@@ -134,9 +151,12 @@ export class LiveWorld {
             players = Array.from(bySlot.values());
         } else {
             const bySlot = this.rosterBySlot;
+            const byName = this.rosterByName;
             bySlot.clear();
+            byName.clear();
             for (const entry of msg.p) {
                 bySlot.set(entry[0], entry);
+                byName.set(entry[1].toLowerCase(), entry);
             }
             players = msg.p;
         }
@@ -163,6 +183,21 @@ export class LiveWorld {
             if (player.name.toLowerCase() === lower) {
                 this.playerByName.set(lower, player);
                 return player;
+            }
+        }
+        return undefined;
+    }
+
+    findRosterPlayer(name: string): RosterPlayer | undefined {
+        const lower = name.toLowerCase();
+        const hit = this.rosterByName.get(lower);
+        if (hit && hit[1].toLowerCase() === lower) {
+            return hit;
+        }
+        for (const entry of this.rosterPlayers) {
+            if (entry[1].toLowerCase() === lower) {
+                this.rosterByName.set(lower, entry);
+                return entry;
             }
         }
         return undefined;

@@ -1,4 +1,8 @@
-import { formatWorldMapCoords } from "../components/rs/worldmap/WorldMap";
+import {
+    buildWorldMapImagesKey,
+    buildWorldMapMarkersKey,
+    formatWorldMapCoords,
+} from "../components/rs/worldmap/WorldMap";
 import { formatFollowedMeta, formatLiveStats, formatPlayerFilterCount } from "./LivePanel";
 
 describe("formatLiveStats", () => {
@@ -61,5 +65,35 @@ describe("formatFollowedMeta", () => {
             combatText: "",
             coordsTitle: "(3428, 3554) · L2",
         });
+    });
+});
+
+describe("WorldMap key helpers", () => {
+    it("produces stable keys for identical frames and changes when tiles or markers move", () => {
+        const a = buildWorldMapImagesKey([
+            { id: 1, url: "blob:1", left: 0, bottom: 0, size: 192 },
+        ]);
+        const b = buildWorldMapImagesKey([
+            { id: 1, url: "blob:1", left: 0, bottom: 0, size: 192 },
+        ]);
+        const c = buildWorldMapImagesKey([
+            { id: 1, url: "blob:1", left: 3, bottom: 0, size: 192 },
+        ]);
+        expect(a).toBe(b);
+        expect(a).not.toBe(c);
+        expect(buildWorldMapImagesKey([])).toBe("");
+
+        const m1 = buildWorldMapMarkersKey([
+            { key: "p1", left: 10, bottom: 20, dotSize: 8, color: "#0f0", label: "Alice" },
+        ]);
+        const m2 = buildWorldMapMarkersKey([
+            { key: "p1", left: 10, bottom: 20, dotSize: 8, color: "#0f0", label: "Alice" },
+        ]);
+        const m3 = buildWorldMapMarkersKey([
+            { key: "p1", left: 12, bottom: 20, dotSize: 8, color: "#0f0", label: "Alice" },
+        ]);
+        expect(m1).toBe(m2);
+        expect(m1).not.toBe(m3);
+        expect(buildWorldMapMarkersKey([])).toBe("");
     });
 });

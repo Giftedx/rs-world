@@ -316,3 +316,58 @@ test("reuses groundRows buffer sorted highest-value first with value-tier colour
         markers.setOverlay({});
     }
 });
+
+test("hitmarks reuse collected groundY, ground row objects are pooled, and negative health clamps fill width", () => {
+    const rects: number[][] = [];
+    const origCtx = (overlay as any).ctx;
+    (overlay as any).ctx = new Proxy(origCtx, {
+        get: (target, prop) => {
+            if (prop === "fillRect") return (...args: number[]) => rects.push(args);
+            return target[prop];
+        },
+        set: (target, prop, value) => {
+            target[prop] = value;
+            return true;
+        },
+    });
+    try {
+        const p = player(1, "Alice", 3200, 3200);
+        p.health = -5;
+        p.totalHealth = 10;
+        p.combatCycle = 500;
+        p.damageCycles[0] = 50;
+        p.damageValues[0] = 1;
+        const groundCalls = jest.fn(() => 0);
+        const live = controller([p]);
+        overlay.draw(live, followCamera(), groundCalls, 3, 64, 8, [], undefined, 800, 600, false);
+        expect(groundCalls).toHaveBeenCalledTimes(1);
+        // Negative health should draw only the 30px red remainder, never a negative green width.
+        expect(rects.every((r) => r[2] >= 0)).toBe(true);
+        expect(rects).toHaveLength(1);
+        expect(rects[0][2]).toBe(30);
+
+        // Ground-item row objects are reused across redraws instead of reallocated.
+        markers.setOverlay({ ground: { prices: { bones: 10 }, min: 0 } });
+        const ws = {
+            objVersion: 1,
+            objTiles: new Map([
+                [1, { x: 3200, z: 3200, level: 0, objs: [{ id: 1, count: 1 }] }],
+            ]),
+        };
+        const extra = {
+            groundAt: () => 0,
+            objName: () => "Bones",
+            groundVersion: () => 1,
+        };
+        overlay.draw({ ...controller([]), worldState: ws }, followCamera(), ground, 3, 64, 8, [], extra, 800, 600, false);
+        const firstRow = (overlay as any).groundRows[0];
+        ws.objVersion = 2;
+        overlay.draw({ ...controller([]), worldState: ws }, followCamera(), ground, 3, 64, 8, [], extra, 800, 600, false);
+        expect((overlay as any).groundRows[0]).toBe(firstRow);
+        overlay.dispose();
+        expect((overlay as any).groundRowPool.length).toBe(0);
+    } finally {
+        (overlay as any).ctx = origCtx;
+        markers.setOverlay({});
+    }
+});

@@ -52,6 +52,7 @@ export class FarPlayers {
     players: Map<number, FarPlayer> = new Map();
     // The same players by the 64-tile square of their roster tile, so a view walks only the squares near its camera.
     squares: Map<number, FarPlayer[]> = new Map();
+    private listPool: FarPlayer[][] = [];
 
     private glideStartCycle: number = 0;
     private lastRosterCycle: number = -1;
@@ -106,7 +107,7 @@ export class FarPlayers {
             const key = farSquareKey(p.toX, p.toZ);
             let list = this.squares.get(key);
             if (!list) {
-                list = [];
+                list = this.listPool.pop() ?? [];
                 this.squares.set(key, list);
             }
             list.push(p);
@@ -114,6 +115,7 @@ export class FarPlayers {
         for (const [key, list] of this.squares) {
             if (list.length === 0) {
                 this.squares.delete(key);
+                this.listPool.push(list);
             }
         }
     }
@@ -121,7 +123,10 @@ export class FarPlayers {
     clear(): void {
         this.players.clear();
         this.squares.clear();
+        this.listPool.length = 0;
+        this.glideStartCycle = 0;
         this.lastRosterCycle = -1;
+        this.intervalCycles = 150;
     }
 
     // How far through the current glide (0..1).

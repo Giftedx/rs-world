@@ -93,6 +93,37 @@ export function formatWorldMapCoords(x: number, y: number, level?: number): stri
     return level != null && level > 0 ? `(${tx}, ${ty}) · L${level}` : `(${tx}, ${ty})`;
 }
 
+export function buildWorldMapImagesKey(
+    tiles: { id: number; url: string; left: number; bottom: number; size: number }[],
+): string {
+    if (tiles.length === 0) return "";
+    let out = "";
+    for (let i = 0; i < tiles.length; i++) {
+        const t = tiles[i];
+        out += `${t.id}\0${t.left}\0${t.bottom}\0${t.size}\0${t.url}\n`;
+    }
+    return out;
+}
+
+export function buildWorldMapMarkersKey(
+    markers: {
+        key: string;
+        left: number;
+        bottom: number;
+        dotSize: number;
+        color: string;
+        label: string;
+    }[],
+): string {
+    if (markers.length === 0) return "";
+    let out = "";
+    for (let i = 0; i < markers.length; i++) {
+        const m = markers[i];
+        out += `${m.key}\0${m.left}\0${m.bottom}\0${m.dotSize}\0${m.color}\0${m.label}\n`;
+    }
+    return out;
+}
+
 export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
     const { getPosition, loadMapImageUrl, getMarkers, onMarkerClick, mapFileIndex } = props;
     const filteredLocationOptions = useMemo(() => {
@@ -108,7 +139,7 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
     const dragRef = useRef<HTMLDivElement>(null);
 
     const [isDragging, setIsDragging] = useState(false);
-    const [startPos, setStartPos] = useState<Position>({ x: 0, y: 0 });
+    const startPosRef = useRef<Position>({ x: 0, y: 0 });
     const [hoverPos, setHoverPos] = useState<Position | null>(null);
 
     const [pos, setPos] = useState(getPosition);
@@ -119,6 +150,8 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
     const [markers, setMarkers] = useState<JSX.Element[]>([]);
 
     const requestRef = useRef<number | undefined>();
+    const lastImagesKeyRef = useRef<string | undefined>(undefined);
+    const lastMarkersKeyRef = useRef<string | undefined>(undefined);
 
     const tileSize = TILE_SIZES[tileSizeIndex];
 
@@ -144,7 +177,15 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
         const renderEndX = Math.ceil((width - x) / imageSize) + 1;
         const renderEndY = Math.ceil((height - y) / imageSize) + 1;
 
-        const images: JSX.Element[] = [];
+        const imageEntries: {
+            id: number;
+            url: string;
+            mapX: number;
+            mapY: number;
+            left: number;
+            bottom: number;
+            size: number;
+        }[] = [];
 
         for (let rx = renderStartX; rx < renderEndX; rx++) {
             for (let ry = renderStartY; ry < renderEndY; ry++) {
@@ -153,27 +194,49 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
                 const mapId = getMapSquareId(imageMapX, imageMapY);
                 const mapUrl = loadMapImageUrl(imageMapX, imageMapY);
                 if (mapUrl) {
-                    images.push(
-                        <img
-                            key={mapId}
-                            className={`worldmap-image ${imageMapX}_${imageMapY}`}
-                            src={mapUrl}
-                            style={{
-                                left: x + rx * imageSize,
-                                bottom: y + ry * imageSize,
-                                width: imageSize,
-                                height: imageSize,
-                            }}
-                        />,
-                    );
+                    imageEntries.push({
+                        id: mapId,
+                        url: mapUrl,
+                        mapX: imageMapX,
+                        mapY: imageMapY,
+                        left: x + rx * imageSize,
+                        bottom: y + ry * imageSize,
+                        size: imageSize,
+                    });
                 }
             }
         }
 
-        setImages(images);
+        const imagesKey = buildWorldMapImagesKey(imageEntries);
+        if (imagesKey !== lastImagesKeyRef.current) {
+            lastImagesKeyRef.current = imagesKey;
+            setImages(
+                imageEntries.map((entry) => (
+                    <img
+                        key={entry.id}
+                        className={`worldmap-image ${entry.mapX}_${entry.mapY}`}
+                        src={entry.url}
+                        style={{
+                            left: entry.left,
+                            bottom: entry.bottom,
+                            width: entry.size,
+                            height: entry.size,
+                        }}
+                    />
+                )),
+            );
+        }
 
         if (getMarkers) {
-            const markerElements: JSX.Element[] = [];
+            const markerEntries: {
+                marker: WorldMapMarker;
+                key: string;
+                left: number;
+                bottom: number;
+                dotSize: number;
+                color: string;
+                label: string;
+            }[] = [];
             const dotSize = clamp(tileSize * 2, 7, 11);
             for (const marker of getMarkers()) {
                 const left = halfWidth + (marker.x - cameraX) * tileSize;
@@ -181,23 +244,37 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
                 if (left < -10 || bottom < -10 || left > width + 10 || bottom > height + 10) {
                     continue;
                 }
-                markerElements.push(
-                    <div
-                        key={marker.key}
-                        className="worldmap-marker"
-                        title={marker.label}
-                        onClick={() => onMarkerClick?.(marker)}
-                        style={{
-                            left: left - dotSize / 2,
-                            bottom: bottom - dotSize / 2,
-                            width: dotSize,
-                            height: dotSize,
-                            backgroundColor: marker.color,
-                        }}
-                    />,
+                markerEntries.push({
+                    marker,
+                    key: marker.key,
+                    left,
+                    bottom,
+                    dotSize,
+                    color: marker.color,
+                    label: marker.label,
+                });
+            }
+            const markersKey = buildWorldMapMarkersKey(markerEntries);
+            if (markersKey !== lastMarkersKeyRef.current) {
+                lastMarkersKeyRef.current = markersKey;
+                setMarkers(
+                    markerEntries.map((entry) => (
+                        <div
+                            key={entry.key}
+                            className="worldmap-marker"
+                            title={entry.label}
+                            onClick={() => onMarkerClick?.(entry.marker)}
+                            style={{
+                                left: entry.left - entry.dotSize / 2,
+                                bottom: entry.bottom - entry.dotSize / 2,
+                                width: entry.dotSize,
+                                height: entry.dotSize,
+                                backgroundColor: entry.color,
+                            }}
+                        />
+                    )),
                 );
             }
-            setMarkers(markerElements);
         }
 
         requestRef.current = requestAnimationFrame(animate);
@@ -222,12 +299,8 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
 
     function startDragging(startX: number, startY: number) {
         setIsDragging(true);
-        setStartPos({
-            x: startX,
-            y: startY,
-        });
-        // setStartX(startX);
-        // setStartY(startY);
+        startPosRef.current.x = startX;
+        startPosRef.current.y = startY;
     }
 
     const onMouseDown = (event: MouseEvent) => {
@@ -247,10 +320,9 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
     };
 
     const drag = (x: number, y: number) => {
-        const { x: startX, y: startY } = startPos;
-
-        const deltaX = (startX - x) / tileSize;
-        const deltaY = (y - startY) / tileSize;
+        const startPos = startPosRef.current;
+        const deltaX = (startPos.x - x) / tileSize;
+        const deltaY = (y - startPos.y) / tileSize;
 
         startPos.x = x;
         startPos.y = y;

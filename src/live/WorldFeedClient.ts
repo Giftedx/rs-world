@@ -18,6 +18,7 @@ const HEARTBEAT_INTERVAL_MS = 30_000;
 // data for this long is dead (a sleep or a network change can leave it half open), so it is dropped and opened again.
 export const SILENT_FEED_MS = 15_000;
 const SILENCE_CHECK_MS = 5_000;
+const PING_MESSAGE = '{"t":"ping"}';
 
 // Keeps one WebSocket to the engine's /worldfeed open, re-subscribing after reconnects.
 export class WorldFeedClient {
@@ -199,7 +200,7 @@ export class WorldFeedClient {
             clearInterval(this.heartbeatTimer);
             this.heartbeatTimer = setInterval(() => {
                 if (this.ws === ws && ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({ t: "ping" }));
+                    this.sendRaw(ws, PING_MESSAGE);
                 }
             }, HEARTBEAT_INTERVAL_MS);
             clearInterval(this.silenceTimer);
@@ -288,7 +289,15 @@ export class WorldFeedClient {
 
     private send(msg: object): void {
         if (this.ws?.readyState === WebSocket.OPEN) {
-            this.ws.send(JSON.stringify(msg));
+            this.sendRaw(this.ws, JSON.stringify(msg));
+        }
+    }
+
+    private sendRaw(ws: WebSocket, payload: string): void {
+        try {
+            ws.send(payload);
+        } catch {
+            /* socket transitioned to closing between readyState check and send */
         }
     }
 

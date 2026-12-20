@@ -746,6 +746,12 @@ export class LiveEntityRenderer {
 
     private getSpotPage(spotAnim: number): EntityAnimPage | undefined {
         let key = this.spotPageKeys.get(spotAnim);
+        if (key !== undefined) {
+            const state = this.pages.get(key);
+            if (state instanceof EntityAnimPage) {
+                return state;
+            }
+        }
         const spot = this.world.spotAnimTypeLoader?.load(spotAnim);
         if (!spot) {
             return undefined;
@@ -1270,13 +1276,17 @@ export class LiveEntityRenderer {
             };
             const count = run.count;
             if (rawCall.offsets.length < count) {
-                rawCall.offsets = new Int32Array(count);
+                rawCall.offsets = new Int32Array(Math.max(16, count, rawCall.offsets.length * 2));
             }
             if (rawCall.numElements.length < count) {
-                rawCall.numElements = new Int32Array(count);
+                rawCall.numElements = new Int32Array(
+                    Math.max(16, count, rawCall.numElements.length * 2),
+                );
             }
             if (rawCall.numInstances.length < count) {
-                rawCall.numInstances = new Int32Array(count);
+                rawCall.numInstances = new Int32Array(
+                    Math.max(16, count, rawCall.numInstances.length * 2),
+                );
             }
             rawCall.numDraws = count;
             rawCall.drawCountsFromVertexArray = false;
