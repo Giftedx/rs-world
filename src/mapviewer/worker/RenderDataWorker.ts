@@ -262,7 +262,15 @@ const worker = {
         }
         const data = loader.bake(request, workerState.textureIdIndexMap);
         clearCache(workerState);
-        return Transfer(data, [data.vertices.buffer, data.indices.buffer]);
+        const transferables: Transferable[] = [
+            data.vertices.buffer,
+            data.indices.buffer,
+            data.frameHeights.buffer,
+        ];
+        if (data.facePriorities) {
+            transferables.push(data.facePriorities.buffer);
+        }
+        return Transfer(data, transferables);
     },
     async loadTexture(
         id: number,
@@ -338,6 +346,7 @@ const worker = {
         const promises: Promise<void>[] = [];
         for (const key of keys) {
             if (key.headers.get("RS-Cache-Name") !== workerState.cache.info.name) {
+                promises.push(workerState.mapImageCache.delete(key).then(() => {}));
                 continue;
             }
             promises.push(initCachedMapImage(workerState.mapImageCache, mapImageUrls, key));

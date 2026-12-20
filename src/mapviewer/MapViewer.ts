@@ -860,6 +860,12 @@ export class MapViewer {
 
     updateVars(): void {
         this.workerPool.setVars(this.varManager.values);
+        this.live?.world.refreshNpcTransforms();
+        if (this.multi) {
+            for (const pane of this.multi.panes) {
+                pane.live.world.refreshNpcTransforms();
+            }
+        }
     }
 
     static getCachedMapImageUrl(mapX: number, mapY: number): string {

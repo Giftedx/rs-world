@@ -313,7 +313,10 @@ export class LiveOverlay {
         npcMarked.clear();
         if (markers.npcs.length > 0) {
             for (const [nid, n] of world.npcs) {
-                const colour = markers.npcColour(nid, n.npcType?.id ?? -1);
+                if (!n.visibleType) continue;
+                const colour =
+                    markers.npcColour(nid, n.visibleType.id) ??
+                    markers.npcColour(nid, n.npcType?.id ?? -1);
                 if (colour) npcMarked.set(n, colour);
             }
         }

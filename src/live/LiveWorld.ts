@@ -54,6 +54,14 @@ export class LiveWorld {
         this.npcs.clear();
     }
 
+    refreshNpcTransforms(): void {
+        for (const npc of this.npcs.values()) {
+            const npcType = npc.npcType;
+            if (!npcType?.transforms) continue;
+            npc.visibleType = npcType.transform(this.varManager, this.npcTypeLoader);
+        }
+    }
+
     applyTick(msg: FeedTick): void {
         if (msg.reset) {
             this.clear();

@@ -5,13 +5,14 @@ import {
     memo,
     useCallback,
     useLayoutEffect,
+    useMemo,
     useRef,
     useState,
 } from "react";
 import { SingleValue } from "react-select";
 import { useElementSize } from "usehooks-ts";
 
-import { getMapSquareId } from "../../../rs/map/MapFileIndex";
+import { MapFileIndex, getMapSquareId } from "../../../rs/map/MapFileIndex";
 import { clamp } from "../../../util/MathUtil";
 import { OsrsSelect } from "../select/OsrsSelect";
 import "./WorldMap.css";
@@ -83,10 +84,19 @@ export interface WorldMapProps {
 
     getMarkers?: () => WorldMapMarker[];
     onMarkerClick?: (marker: WorldMapMarker) => void;
+    mapFileIndex?: MapFileIndex;
 }
 
 export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
-    const { getPosition, loadMapImageUrl, getMarkers, onMarkerClick } = props;
+    const { getPosition, loadMapImageUrl, getMarkers, onMarkerClick, mapFileIndex } = props;
+    const filteredLocationOptions = useMemo(() => {
+        if (!mapFileIndex) return locationOptions;
+        return locationOptions.filter((opt) => {
+            const loc = locationsMap[opt.value];
+            if (!loc || loc.coords.length < 2) return false;
+            return mapFileIndex.getTerrainArchiveId(loc.coords[0] >> 6, loc.coords[1] >> 6) !== -1;
+        });
+    }, [mapFileIndex]);
 
     const [ref, { width = 0, height = 0 }] = useElementSize();
     const dragRef = useRef<HTMLDivElement>(null);
@@ -364,7 +374,7 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
                 <span className="flex hide-mobile"></span>
                 <div className="worldmap-location-select">
                     <OsrsSelect
-                        options={locationOptions}
+                        options={filteredLocationOptions}
                         onChange={onLocationSelected}
                     ></OsrsSelect>
                 </div>

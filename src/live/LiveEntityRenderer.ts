@@ -63,6 +63,13 @@ const POSE_DISTANCE = 96;
 // armour swallow amulets and the like.
 const PAINT_DISTANCE = DETAIL_DISTANCE;
 const MAX_PAINTED_FACES = 192 * 1024;
+const PAINTED_DEPTH_PASSES = [false, true] as const;
+
+export type PaintBudget = {
+    maxDistance: number;
+    maxFaces: number;
+    append?: boolean;
+};
 // Bodies whose centre is farther than this outside the view (in tiles) aren't worth sorting.
 const PAINT_CULL_RADIUS = 5;
 // Far entities step through their walk or idle anim at this many client cycles per frame.
@@ -171,8 +178,11 @@ export class LiveEntityRenderer {
     // an index range in paintedIndices.
     painted: RenderItem[] = [];
     private paintedRanges: DrawRange[] = [];
+    private paintedRangePool: DrawRange[] = [];
+    private readonly singleRange: [DrawRange] = [newDrawRange(0, 0)];
     private paintedIndices: Int32Array = new Int32Array(0);
     private paintedIndexCount: number = 0;
+    private paintedCursor: number = 0;
     private paintedIndexBuffer?: VertexBuffer;
     private facePainter: FacePainter = new FacePainter();
     private paintView: PaintView = {
@@ -244,7 +254,16 @@ export class LiveEntityRenderer {
     }
     private readonly groundOut: GroundHeight = { y: 0, plane: 0 };
 
-    prepare(maxLevel: number, camera: Camera, renderDistance: number): void {
+    beginPaintedFrame(): void {
+        this.paintedCursor = 0;
+    }
+
+    prepare(
+        maxLevel: number,
+        camera: Camera,
+        renderDistance: number,
+        paintBudget?: PaintBudget,
+    ): void {
         this.items.length = 0;
         this.itemPoolUsed = 0;
         this.farLabels.length = 0;
@@ -299,7 +318,7 @@ export class LiveEntityRenderer {
             this.addWorldState(this.worldState, maxLevel, renderDistance);
         }
 
-        this.paintItems(camera);
+        this.paintItems(camera, paintBudget);
         this.buildRuns();
         this.uploadData();
         this.evictPages();
@@ -839,7 +858,7 @@ export class LiveEntityRenderer {
     private getFarPlayerPage(walking: boolean): EntityAnimPage | undefined {
         const seqId = walking ? FAR_PLAYER_APPEARANCE.walkAnim : FAR_PLAYER_APPEARANCE.readyAnim;
         const key = walking ? FAR_PLAYER_WALK_KEY : FAR_PLAYER_IDLE_KEY;
-        const page = this.pageOf(key) ?? this.requestPage(key, FAR_PLAYER_SPEC, seqId);
+        const page = this.pageOf(key) ?? this.requestPage(key, FAR_PLAYER_SPEC, seqId, true);
         return page ?? (walking ? this.getFarPlayerPage(false) : undefined);
     }
 
@@ -930,6 +949,7 @@ export class LiveEntityRenderer {
         key: string,
         spec: EntityModelSpec,
         seqId: number,
+        skipPaint: boolean = false,
     ): EntityAnimPage | undefined {
         const state = this.pages.get(key);
         if (state instanceof EntityAnimPage) {
@@ -942,7 +962,7 @@ export class LiveEntityRenderer {
         this.pages.set(key, "loading");
         this.pendingBakes++;
         this.workerPool
-            .queueEntityAnim({ key, spec, seqId })
+            .queueEntityAnim(skipPaint ? { key, spec, seqId, skipPaint: true } : { key, spec, seqId })
             .then((data) => {
                 if (this.deleted || this.pages.get(key) !== "loading") {
                     return;
@@ -1048,11 +1068,20 @@ export class LiveEntityRenderer {
     }
 
     // Moves the nearest bodies from items to painted, with their faces sorted for this view.
-    private paintItems(camera: Camera): void {
+    private paintItems(camera: Camera, budget?: PaintBudget): void {
         const { items, painted } = this;
         painted.length = 0;
         this.paintedRanges.length = 0;
-        this.paintedIndexCount = 0;
+        const maxDistance = budget?.maxDistance ?? PAINT_DISTANCE;
+        const maxIndices = budget ? Math.min(budget.maxFaces * 3, this.paintedIndices.length) : this.paintedIndices.length;
+        const base =
+            budget?.append &&
+            this.paintedCursor > 0 &&
+            this.paintedCursor + maxIndices <= this.paintedIndices.length
+                ? this.paintedCursor
+                : 0;
+        const limit = Math.min(base + maxIndices, this.paintedIndices.length);
+        this.paintedIndexCount = base;
 
         // The camera looks along -z in view space, whose z axis is the view matrix's third row.
         const m = camera.viewMatrix;
@@ -1072,9 +1101,9 @@ export class LiveEntityRenderer {
             if (
                 !geometry ||
                 item.paintDistance === undefined ||
-                item.paintDistance > PAINT_DISTANCE ||
+                item.paintDistance > maxDistance ||
                 elements === 0 ||
-                this.paintedIndexCount + elements > this.paintedIndices.length ||
+                this.paintedIndexCount + elements > limit ||
                 !camera.frustum.intersectsSphere(
                     item.x / 128,
                     item.y / 128,
@@ -1108,15 +1137,27 @@ export class LiveEntityRenderer {
                 this.paintedIndices,
                 start,
             );
+            const rangeIndex = painted.length;
+            let range = this.paintedRangePool[rangeIndex];
+            if (!range) {
+                range = newDrawRange(start * 4, this.paintedIndexCount - start);
+                this.paintedRangePool.push(range);
+            } else {
+                range[0] = start * 4;
+                range[1] = this.paintedIndexCount - start;
+            }
             painted.push(item);
-            this.paintedRanges.push(newDrawRange(start * 4, this.paintedIndexCount - start));
+            this.paintedRanges.push(range);
         }
         items.length = kept;
 
-        if (this.paintedIndexCount > 0) {
+        const written = this.paintedIndexCount - base;
+        if (written > 0) {
             this.getPaintedIndexBuffer().data(
-                this.paintedIndices.subarray(0, this.paintedIndexCount),
+                this.paintedIndices.subarray(base, this.paintedIndexCount),
+                base * 4,
             );
+            this.paintedCursor = this.paintedIndexCount;
         }
     }
 
@@ -1273,18 +1314,18 @@ export class LiveEntityRenderer {
             while (start > 0 && isSameSpot(painted[start - 1], painted[start])) {
                 start--;
             }
-            for (const depthOnly of [false, true]) {
+            for (const depthOnly of PAINTED_DEPTH_PASSES) {
                 this.app.depthMask(depthOnly);
                 this.app.colorMask(!depthOnly, !depthOnly, !depthOnly, !depthOnly);
                 for (let i = end - 1; i >= start; i--) {
-                    const ranges = [paintedRanges[i]];
+                    this.singleRange[0] = paintedRanges[i];
                     const drawCall = painted[i].page
                         .paintedDrawCall!.uniform("u_entityDataOffset", i)
                         .texture("u_entityData", dataTexture)
                         .texture("u_textures", textureArray)
                         .texture("u_textureMaterials", textureMaterials)
-                        .drawRanges(...ranges);
-                    draw(drawCall, ranges);
+                        .drawRanges(this.singleRange[0]);
+                    draw(drawCall, this.singleRange);
                 }
             }
             end = start;
@@ -1336,6 +1377,9 @@ export class LiveEntityRenderer {
         this.failedKeys.length = 0;
         this.pageBytes = 0;
         this.painted.length = 0;
+        this.paintedRanges.length = 0;
+        this.paintedRangePool.length = 0;
+        this.paintedCursor = 0;
         this.paintedIndexBuffer?.delete();
         this.paintedIndexBuffer = undefined;
         this.dataTexture?.delete();
