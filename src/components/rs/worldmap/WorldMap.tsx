@@ -87,6 +87,12 @@ export interface WorldMapProps {
     mapFileIndex?: MapFileIndex;
 }
 
+export function formatWorldMapCoords(x: number, y: number, level?: number): string {
+    const tx = Math.floor(x);
+    const ty = Math.floor(y);
+    return level != null && level > 0 ? `(${tx}, ${ty}) · L${level}` : `(${tx}, ${ty})`;
+}
+
 export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
     const { getPosition, loadMapImageUrl, getMarkers, onMarkerClick, mapFileIndex } = props;
     const filteredLocationOptions = useMemo(() => {
@@ -103,6 +109,7 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
 
     const [isDragging, setIsDragging] = useState(false);
     const [startPos, setStartPos] = useState<Position>({ x: 0, y: 0 });
+    const [hoverPos, setHoverPos] = useState<Position | null>(null);
 
     const [pos, setPos] = useState(getPosition);
     const [selectedLevel, setSelectedLevel] = useState<number | undefined>(undefined);
@@ -263,6 +270,16 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
 
             drag(event.clientX - offsetX, event.clientY - offsetY);
         }
+        const offsetX = event.nativeEvent.offsetX;
+        const offsetY = event.nativeEvent.offsetY;
+        const tx = Math.floor(clamp(cameraX + (offsetX - halfWidth) / tileSize + 0.5, 0, MAX_X));
+        const ty = Math.floor(clamp(cameraY + (halfHeight - offsetY) / tileSize + 0.5, 0, MAX_Y));
+        setHoverPos((prev) => (prev && prev.x === tx && prev.y === ty ? prev : { x: tx, y: ty }));
+    };
+
+    const onMouseLeave = (event: MouseEvent) => {
+        stopDragging(event);
+        setHoverPos(null);
     };
 
     const onTouchMove = (event: TouchEvent) => {
@@ -366,14 +383,23 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
                     onTouchMove={onTouchMove}
                     onTouchEnd={stopDragging}
                     onWheel={onMouseWheel}
-                    onMouseLeave={stopDragging}
+                    onMouseLeave={onMouseLeave}
                     title="Double click to teleport"
                     ref={dragRef}
                 ></div>
                 {markers}
             </div>
             <div className="worldmap-footer rs-border rs-background">
-                <span className="flex hide-mobile"></span>
+                <span
+                    className="flex hide-mobile worldmap-coords"
+                    title="Cursor tile coordinates (center when outside map)"
+                >
+                    {formatWorldMapCoords(
+                        hoverPos ? hoverPos.x : cameraX,
+                        hoverPos ? hoverPos.y : cameraY,
+                        selectedLevel,
+                    )}
+                </span>
                 <div className="worldmap-location-select">
                     <OsrsSelect
                         options={filteredLocationOptions}
