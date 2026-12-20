@@ -254,3 +254,65 @@ test("combatLevelColour matches RuneLite NPC level delta gradient and preserves 
         markers.setOverlay({});
     }
 });
+
+test("reuses groundRows buffer sorted highest-value first with value-tier colours and clears on dispose", () => {
+    const drawn: string[] = [];
+    const origCtx = (overlay as any).ctx;
+    (overlay as any).ctx = new Proxy(origCtx, {
+        get: (target, prop) => {
+            if (prop === "fillText") return (text: string) => drawn.push(text);
+            return target[prop];
+        },
+        set: (target, prop, value) => {
+            target[prop] = value;
+            return true;
+        },
+    });
+    markers.setOverlay({
+        ground: {
+            prices: { "abyssal whip": 2_500_000, "rune scimitar": 20_000, bones: 100 },
+            min: 0,
+        },
+    });
+    try {
+        const worldState = {
+            objVersion: 1,
+            objTiles: new Map([
+                [
+                    1,
+                    {
+                        x: 3200,
+                        z: 3200,
+                        level: 0,
+                        objs: [
+                            { id: 1, count: 1 },
+                            { id: 2, count: 1 },
+                            { id: 3, count: 1 },
+                        ],
+                    },
+                ],
+            ]),
+        };
+        const names: Record<number, string> = {
+            1: "Bones",
+            2: "Abyssal whip",
+            3: "Rune scimitar",
+        };
+        const live = { ...controller([]), worldState };
+        const extra = {
+            groundAt: () => 0,
+            objName: (id: number) => names[id],
+            groundVersion: () => 1,
+        };
+        overlay.draw(live, followCamera(), ground, 3, 64, 8, [], extra, 800, 600, false);
+        const rowsRef = (overlay as any).groundRows;
+        expect(rowsRef.map((r: any) => r.colour)).toEqual(["#ff9600", "#66b2ff", "#ffffff"]);
+        expect(rowsRef.map((r: any) => r.sortValue)).toEqual([2_500_000, 20_000, 100]);
+        expect(drawn.some((t) => t.startsWith("Abyssal whip"))).toBe(true);
+        overlay.dispose();
+        expect(rowsRef.length).toBe(0);
+    } finally {
+        (overlay as any).ctx = origCtx;
+        markers.setOverlay({});
+    }
+});

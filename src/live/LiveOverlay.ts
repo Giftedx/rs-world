@@ -110,6 +110,7 @@ export class LiveOverlay {
     // Scratch pools reused every frame to eliminate per-entity GC allocations in single and multi-view.
     private npcMarked: Map<LiveEntity, string> = new Map();
     private objCounts: Map<number, number> = new Map();
+    private groundRows: { text: string; colour: string; sortValue: number }[] = [];
     private overlayPool: OverlayEntity[] = [];
     private overlays: OverlayEntity[] = [];
     private overlayUsed: number = 0;
@@ -152,6 +153,7 @@ export class LiveOverlay {
         this.textWidths.clear();
         this.npcMarked.clear();
         this.objCounts.clear();
+        this.groundRows.length = 0;
         this.overlays.length = 0;
         this.overlayPool.length = 0;
         this.farNames.length = 0;
@@ -774,7 +776,8 @@ export class LiveOverlay {
                 if (!center) continue;
                 counts.clear();
                 for (const o of t.objs) counts.set(o.id, (counts.get(o.id) ?? 0) + o.count);
-                const rows: { text: string; colour: string; sortValue: number }[] = [];
+                const rows = this.groundRows;
+                rows.length = 0;
                 for (const [id, count] of counts) {
                     const name = extra.objName(id);
                     if (!name) continue;
