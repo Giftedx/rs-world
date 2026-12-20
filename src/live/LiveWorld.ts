@@ -26,6 +26,7 @@ const DUPLICATE_RESETLOOP = 2;
 // rs-sdk webclient (Client.moveEntity and friends), including its tick-rate speed scaling.
 export class LiveWorld {
     players: Map<number, LivePlayer> = new Map();
+    private playerByName: Map<string, LivePlayer> = new Map();
     npcs: Map<number, LiveNpc> = new Map();
 
     loopCycle: number = 0;
@@ -52,6 +53,7 @@ export class LiveWorld {
 
     clear(): void {
         this.players.clear();
+        this.playerByName.clear();
         this.npcs.clear();
     }
 
@@ -77,7 +79,16 @@ export class LiveWorld {
 
         if (msg.rp) {
             for (const id of msg.rp) {
-                this.players.delete(id);
+                const existing = this.players.get(id);
+                if (existing) {
+                    if (existing.name) {
+                        const key = existing.name.toLowerCase();
+                        if (this.playerByName.get(key) === existing) {
+                            this.playerByName.delete(key);
+                        }
+                    }
+                    this.players.delete(id);
+                }
             }
         }
         if (msg.rn) {
@@ -112,7 +123,12 @@ export class LiveWorld {
             for (const [slot, x, z, level, combat] of msg.m) {
                 const old = bySlot.get(slot);
                 if (old) {
-                    bySlot.set(slot, [slot, old[1], x, z, level, combat ?? old[5]]);
+                    old[2] = x;
+                    old[3] = z;
+                    old[4] = level;
+                    if (combat !== undefined) {
+                        old[5] = combat;
+                    }
                 }
             }
             players = Array.from(bySlot.values());
@@ -139,8 +155,13 @@ export class LiveWorld {
 
     findPlayer(name: string): LivePlayer | undefined {
         const lower = name.toLowerCase();
+        const hit = this.playerByName.get(lower);
+        if (hit && hit.name.toLowerCase() === lower) {
+            return hit;
+        }
         for (const player of this.players.values()) {
             if (player.name.toLowerCase() === lower) {
+                this.playerByName.set(lower, player);
                 return player;
             }
         }
@@ -148,9 +169,16 @@ export class LiveWorld {
     }
 
     private applyPlayer(record: FeedEntity): void {
-        let player = this.players.get(record.i);
+        const existing = this.players.get(record.i);
+        let player = existing;
         const isNew = record.f === 1 || !player;
         if (isNew) {
+            if (existing?.name) {
+                const oldKey = existing.name.toLowerCase();
+                if (this.playerByName.get(oldKey) === existing) {
+                    this.playerByName.delete(oldKey);
+                }
+            }
             player = new LivePlayer(record.i);
             this.players.set(record.i, player);
         }
@@ -158,7 +186,16 @@ export class LiveWorld {
             return;
         }
         if (record.ap) {
+            if (player.name) {
+                const prevKey = player.name.toLowerCase();
+                if (this.playerByName.get(prevKey) === player) {
+                    this.playerByName.delete(prevKey);
+                }
+            }
             player.setAppearance(decodePlayerAppearance(base64ToBytes(record.ap)));
+            if (player.name) {
+                this.playerByName.set(player.name.toLowerCase(), player);
+            }
         }
         this.applyMovement(player, record, isNew);
         this.applyMasks(player, record, true);

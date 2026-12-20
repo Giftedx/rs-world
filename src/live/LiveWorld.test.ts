@@ -86,3 +86,59 @@ test("applyRoster reuses slot index across deltas and survives area-stream reset
     });
     expect(world.rosterPlayers).toEqual([[3, "Carol", 3225, 3225, 1, 90]]);
 });
+
+test("applyRoster delta mutates moving player tuple in place while returning a new array reference", () => {
+    const loader = { load: (id: number) => TYPES[id] } as any;
+    const world = new LiveWorld(loader, {} as any, {} as any, undefined, {} as any);
+    const alice = [1, "Alice", 3200, 3200, 0, 50] as [number, string, number, number, number, number];
+    world.applyRoster({ t: "roster", k: 1, npcs: 0, p: [alice] });
+    const prevRoster = world.rosterPlayers;
+
+    world.applyRoster({
+        t: "roster",
+        d: 1,
+        k: 2,
+        npcs: 0,
+        lv: [],
+        j: [],
+        m: [[1, 3205, 3210, 1, 55]],
+    });
+    expect(world.rosterPlayers).not.toBe(prevRoster);
+    expect(world.rosterPlayers[0]).toBe(alice);
+    expect(world.rosterPlayers[0]).toEqual([1, "Alice", 3205, 3210, 1, 55]);
+});
+
+test("findPlayer maintains case-insensitive index across replacements, removals, and clear", () => {
+    const loader = { load: (id: number) => TYPES[id] } as any;
+    const world = new LiveWorld(loader, {} as any, {} as any, undefined, {} as any);
+    const makeAp = (name: string) => {
+        const chars = "_abcdefghijklmnopqrstuvwxyz0123456789";
+        let hash = 0n;
+        for (const ch of name.toLowerCase()) {
+            const idx = chars.indexOf(ch);
+            hash = hash * 37n + BigInt(idx < 0 ? 0 : idx);
+        }
+        const nameBytes = Array.from({ length: 8 }, (_, i) => Number((hash >> BigInt((7 - i) * 8)) & 0xffn));
+        const bytes = [0, 0, ...Array(12).fill(0), ...Array(5).fill(0), ...Array(14).fill(0), ...nameBytes, 50, 0, 0];
+        return btoa(String.fromCharCode(...bytes));
+    };
+    const p1 = { i: 4, f: 1, x: 3200, z: 3200, l: 0, ap: makeAp("Alice") };
+    world.applyTick({ t: "tick", k: 1, ms: 400, p: [p1 as any] });
+    const first = world.players.get(4)!;
+    expect(world.findPlayer("alice")).toBe(first);
+
+    // Replace slot 4 with a new player name.
+    world.applyTick({ t: "tick", k: 2, ms: 400, p: [{ i: 4, f: 1, x: 3200, z: 3200, l: 0, ap: makeAp("Bob") } as any] });
+    expect(world.findPlayer("alice")).toBeUndefined();
+    expect(world.findPlayer("BOB")).toBe(world.players.get(4)!);
+
+    // Remove via rp.
+    world.applyTick({ t: "tick", k: 3, ms: 400, rp: [4] });
+    expect(world.findPlayer("bob")).toBeUndefined();
+
+    // Clear removes indexed entries.
+    world.applyTick({ t: "tick", k: 4, ms: 400, p: [{ i: 5, f: 1, x: 3200, z: 3200, l: 0, ap: makeAp("Carol") } as any] });
+    expect(world.findPlayer("carol")).toBe(world.players.get(5)!);
+    world.clear();
+    expect(world.findPlayer("carol")).toBeUndefined();
+});
