@@ -50,6 +50,27 @@ export function formatLiveStats(
     };
 }
 
+export function formatPlayerFilterCount(shown: number, total: number, query: string): string {
+    return query.trim() ? `${shown} / ${total} matching` : "";
+}
+
+export function formatFollowedMeta(player?: {
+    x: number;
+    z: number;
+    level: number;
+    combatLevel: number;
+}): { combatText: string; coordsTitle: string } {
+    if (!player) {
+        return { combatText: "", coordsTitle: "" };
+    }
+    const tx = Math.floor(player.x / 128);
+    const tz = Math.floor(player.z / 128);
+    return {
+        combatText: player.combatLevel > 0 ? `cb ${player.combatLevel}` : "",
+        coordsTitle: player.level > 0 ? `(${tx}, ${tz}) · L${player.level}` : `(${tx}, ${tz})`,
+    };
+}
+
 // listShown false: the panel is hidden (an embedding page hides it), so it skips the sorted list of every player online.
 // It still renders its buttons: the dashboard's bridge presses "Stop" to free the camera.
 export function LivePanel({
@@ -179,15 +200,25 @@ export function LivePanel({
                         })()}
                     </div>
 
-                    {followed && (
-                        <div className="live-follow">
-                            Following <span className="live-name">{followed}</span>
-                            {!live.getFollowed() && <span className="live-dim"> (finding)</span>}
-                            <button className="live-button" onClick={() => live.unfollow(true)}>
-                                Stop
-                            </button>
-                        </div>
-                    )}
+                    {followed && (() => {
+                        const followedPlayer = live.getFollowed();
+                        const meta = formatFollowedMeta(followedPlayer);
+                        return (
+                            <div className="live-follow" title={meta.coordsTitle || undefined}>
+                                Following <span className="live-name">{followed}</span>
+                                {!followedPlayer ? (
+                                    <span className="live-dim"> (finding)</span>
+                                ) : (
+                                    meta.combatText && (
+                                        <span className="live-dim">{meta.combatText}</span>
+                                    )
+                                )}
+                                <button className="live-button" onClick={() => live.unfollow(true)}>
+                                    Stop
+                                </button>
+                            </div>
+                        );
+                    })()}
 
                     <div className="live-step">
                         <button
@@ -208,24 +239,61 @@ export function LivePanel({
                         </button>
                     </div>
 
-                    <input
-                        className="live-search"
-                        placeholder="Find a player..."
-                        value={search}
-                        onChange={(e) => {
-                            live.playerFilter = e.target.value;
-                            setSearch(e.target.value);
+                    {(() => {
+                        const clearFilter = () => {
+                            live.playerFilter = "";
+                            setSearch("");
                             setShownCount(PAGE_SIZE);
                             if (listRef.current) {
                                 listRef.current.scrollTop = 0;
                             }
-                        }}
-                        onKeyDown={(e) => {
-                            if (e.key === "Enter" && players.length > 0) {
-                                live.goToPlayer(players[0][1], mapViewer.camera);
-                            }
-                        }}
-                    />
+                        };
+                        const filterCount = formatPlayerFilterCount(
+                            players.length,
+                            world.rosterPlayers.length,
+                            search,
+                        );
+                        return (
+                            <>
+                                <div className="live-search-row">
+                                    <input
+                                        className="live-search"
+                                        placeholder="Find a player..."
+                                        value={search}
+                                        onChange={(e) => {
+                                            live.playerFilter = e.target.value;
+                                            setSearch(e.target.value);
+                                            setShownCount(PAGE_SIZE);
+                                            if (listRef.current) {
+                                                listRef.current.scrollTop = 0;
+                                            }
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Escape" && search.length > 0) {
+                                                e.stopPropagation();
+                                                clearFilter();
+                                            } else if (e.key === "Enter" && players.length > 0) {
+                                                live.goToPlayer(players[0][1], mapViewer.camera);
+                                            }
+                                        }}
+                                    />
+                                    {search.length > 0 && (
+                                        <button
+                                            className="live-button live-search-clear"
+                                            title="Clear filter (Esc)"
+                                            aria-label="Clear player filter"
+                                            onClick={clearFilter}
+                                        >
+                                            ×
+                                        </button>
+                                    )}
+                                </div>
+                                {filterCount && (
+                                    <div className="live-dim live-filter-count">{filterCount}</div>
+                                )}
+                            </>
+                        );
+                    })()}
 
                     <div className="live-players" ref={listRef} onScroll={loadMoreNearEnd}>
                         {players.slice(0, shownCount).map(([slot, name, x, z, level, combat]) => {
