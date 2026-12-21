@@ -96,7 +96,7 @@
     "@types/webfontloader": "^1.6.38",
     "adm-zip": "^0.6.1",
     "glob-modern": "npm:glob@^14.0.6",
-    "husky": "^8.0.3",
+    "husky": "^9.1.7",
     "json-minimizer-webpack-plugin": "^5.0.1",
     "lint-staged": "^16.4.0",
     "path": "^0.12.7",
