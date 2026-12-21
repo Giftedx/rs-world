@@ -10,7 +10,7 @@ import {
     useState,
 } from "react";
 import { SingleValue } from "react-select";
-import { useElementSize } from "usehooks-ts";
+import { useResizeObserver } from "usehooks-ts";
 
 import { MapFileIndex, getMapSquareId } from "../../../rs/map/MapFileIndex";
 import { clamp } from "../../../util/MathUtil";
@@ -135,7 +135,25 @@ export const WorldMap = memo(function WorldMap(props: WorldMapProps) {
         });
     }, [mapFileIndex]);
 
-    const [ref, { width = 0, height = 0 }] = useElementSize();
+    const ref = useRef<HTMLDivElement>(null);
+    const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
+    const measure = useCallback(() => {
+        const element = ref.current;
+        if (!element) return;
+        // Use the same integer pixel grid for tile bounds and pointer coordinates.
+        const width = element.offsetWidth;
+        const height = element.offsetHeight;
+        setSize((prev) =>
+            prev.width === width && prev.height === height ? prev : { width, height },
+        );
+    }, []);
+    useResizeObserver({ ref, box: "border-box", onResize: measure });
+    useLayoutEffect(() => {
+        measure();
+        if (typeof ResizeObserver !== "undefined") return;
+        window.addEventListener("resize", measure);
+        return () => window.removeEventListener("resize", measure);
+    }, [measure]);
     const dragRef = useRef<HTMLDivElement>(null);
 
     const [isDragging, setIsDragging] = useState(false);
