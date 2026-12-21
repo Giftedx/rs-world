@@ -12,6 +12,8 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+      time: "07:45"
+      timezone: "Etc/UTC"
     open-pull-requests-limit: 5
     groups:
       compatible-npm:
