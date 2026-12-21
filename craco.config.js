@@ -33,6 +33,16 @@ function resolveCacheRev() {
 }
 
 module.exports = {
+    jest: {
+        configure: (config) => {
+            // Jest 27 reads the ESM main entry instead of the package's require export.
+            config.moduleNameMapper = {
+                ...config.moduleNameMapper,
+                "^usehooks-ts$": require.resolve("usehooks-ts"),
+            };
+            return config;
+        },
+    },
     webpack: {
         configure: (webpackConfig) => {
             const glslLoader = {
