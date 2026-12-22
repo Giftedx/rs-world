@@ -42,7 +42,7 @@
     "threads": "^1.7.0",
     "typescript": "^5.1.6",
     "usehooks-ts": "^3.1.1",
-    "wasm-gzip": "^1.0.1",
+    "wasm-gzip": "^2.1.0",
     "web-vitals": "^2.1.0",
     "webfontloader": "^1.6.28",
     "xxhash-wasm": "^1.1.0"
