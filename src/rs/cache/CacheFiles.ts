@@ -37,7 +37,7 @@ export class CacheFiles {
         signal?: AbortSignal,
         progressListener?: ProgressListener,
     ): Promise<CacheFiles> {
-        const files = new Map<string, ArrayBuffer>();
+        const files = new Map<string, ArrayBufferLike>();
 
         const cache = await caches.open(cacheName);
 
@@ -83,7 +83,7 @@ export class CacheFiles {
         signal?: AbortSignal,
         progressListener?: ProgressListener,
     ): Promise<CacheFiles> {
-        const files = new Map<string, ArrayBuffer>();
+        const files = new Map<string, ArrayBufferLike>();
 
         const cache = await caches.open(cacheName);
 
@@ -99,7 +99,14 @@ export class CacheFiles {
         const indexFilePromises: Promise<CachedFile>[] = [];
         for (let i = 0; i < CacheFiles.DAT_INDEX_COUNT; i++) {
             indexFilePromises.push(
-                fetchCachedFile(baseUrl, CacheFiles.INDEX_FILE_PREFIX + i, shared, false, cache, signal),
+                fetchCachedFile(
+                    baseUrl,
+                    CacheFiles.INDEX_FILE_PREFIX + i,
+                    shared,
+                    false,
+                    cache,
+                    signal,
+                ),
             );
         }
 
@@ -119,7 +126,7 @@ export class CacheFiles {
         signal?: AbortSignal,
         progressListener?: ProgressListener,
     ): Promise<CacheFiles> {
-        const files = new Map<string, ArrayBuffer>();
+        const files = new Map<string, ArrayBufferLike>();
 
         const cache = await caches.open(cacheName);
 
@@ -168,7 +175,7 @@ export class CacheFiles {
         return new CacheFiles(files);
     }
 
-    constructor(readonly files: Map<string, ArrayBuffer>) {}
+    constructor(readonly files: Map<string, ArrayBufferLike>) {}
 }
 
 export type DownloadProgress = {
@@ -226,25 +233,24 @@ async function toBufferParts(
     return parts;
 }
 
-function partsToBuffer(parts: Uint8Array[], shared: boolean): ArrayBuffer {
+function partsToBuffer(parts: Uint8Array[]): ArrayBuffer {
     let totalLength = 0;
     for (const part of parts) {
         totalLength += part.byteLength;
     }
 
-    const sab = shared ? new SharedArrayBuffer(totalLength) : new ArrayBuffer(totalLength);
-    const u8 = new Uint8Array(sab);
+    const u8 = new Uint8Array(totalLength);
     let offset = 0;
     for (const buffer of parts) {
         u8.set(buffer, offset);
         offset += buffer.byteLength;
     }
-    return sab;
+    return u8.buffer;
 }
 
 type CachedFile = {
     name: string;
-    data: ArrayBuffer;
+    data: ArrayBufferLike;
 };
 
 type AtlasCachePrefetch = {
@@ -281,21 +287,13 @@ function createAbortError(): Error {
         : new Error("Aborted");
 }
 
-function toTargetBuffer(raw: ArrayBuffer, shared: boolean): ArrayBuffer {
-    if (shared) {
-        if (typeof SharedArrayBuffer !== "undefined" && raw instanceof SharedArrayBuffer) {
-            return raw;
-        }
-        const sab = new SharedArrayBuffer(raw.byteLength);
-        new Uint8Array(sab).set(new Uint8Array(raw));
-        return sab;
+function toTargetBuffer(raw: ArrayBuffer, shared: boolean): ArrayBufferLike {
+    if (!shared) {
+        return raw;
     }
-    if (typeof SharedArrayBuffer !== "undefined" && raw instanceof SharedArrayBuffer) {
-        const ab = new ArrayBuffer(raw.byteLength);
-        new Uint8Array(ab).set(new Uint8Array(raw));
-        return ab;
-    }
-    return raw;
+    const sab = new SharedArrayBuffer(raw.byteLength);
+    new Uint8Array(sab).set(new Uint8Array(raw));
+    return sab;
 }
 
 async function matchCached(
@@ -320,7 +318,9 @@ async function takePrefetchedBuffer(
     progressListener: ProgressListener,
 ): Promise<ArrayBuffer | undefined> {
     const holders: (AtlasCachePrefetch | undefined)[] = [];
-    holders.push((globalThis as { __atlasCachePrefetch?: AtlasCachePrefetch }).__atlasCachePrefetch);
+    holders.push(
+        (globalThis as { __atlasCachePrefetch?: AtlasCachePrefetch }).__atlasCachePrefetch,
+    );
     try {
         if (typeof window !== "undefined" && window.parent && window.parent !== window) {
             holders.push(
@@ -399,7 +399,7 @@ async function readCachedResponse(
         return buf;
     }
     const parts = await toBufferParts(resp, 0, progressListener);
-    return partsToBuffer(parts, false);
+    return partsToBuffer(parts);
 }
 
 async function safeCachePut(cache: Cache, key: RequestInfo, resp: Response): Promise<void> {
@@ -480,7 +480,7 @@ async function downloadCachedFile(
         const total = parseTotalFromContentRange(resp.headers.get("Content-Range"));
         if (total === undefined || total === offset) {
             // Cached incremental parts already cover the entire file.
-            const complete = partsToBuffer(parts, false);
+            const complete = partsToBuffer(parts);
             await safeCachePut(
                 cache,
                 path,
@@ -536,17 +536,14 @@ async function downloadCachedFile(
             if (partCacheLength > partCacheThreshold) {
                 const partUrl = path + "/part/?p=" + partCount;
                 partUrls.push(partUrl);
-                const partResp = new Response(
-                    ReadableBufferStream(partsToBuffer(partCache, false)),
-                    {
-                        status: 200,
-                        headers: {
-                            "Content-Type": "application/octet-stream",
-                            "Content-Length": partCacheLength.toString(),
-                            "Cache-Part": partCount.toString(),
-                        },
+                const partResp = new Response(ReadableBufferStream(partsToBuffer(partCache)), {
+                    status: 200,
+                    headers: {
+                        "Content-Type": "application/octet-stream",
+                        "Content-Length": partCacheLength.toString(),
+                        "Cache-Part": partCount.toString(),
                     },
-                );
+                });
                 Object.defineProperty(partResp, "url", { value: partUrl });
                 const update = safeCachePut(cache, partUrl, partResp);
                 cacheUpdates.push(update);
@@ -563,7 +560,7 @@ async function downloadCachedFile(
         parts.push(part);
     }
 
-    const buffer = partsToBuffer(parts, false);
+    const buffer = partsToBuffer(parts);
 
     void safeCachePut(
         cache,

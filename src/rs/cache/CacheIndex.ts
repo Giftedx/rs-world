@@ -101,7 +101,7 @@ export class CacheIndexDat extends CacheStoreIndexSync {
     static fromStore(
         id: number,
         store: CacheStore<ApiType.SYNC>,
-        indexFile: ArrayBuffer,
+        indexFile: ArrayBufferLike,
     ): CacheIndexDat {
         const table = ReferenceTable.fromArchiveCount(indexFile.byteLength / SectorCluster.SIZE);
         return new CacheIndexDat(id, table, store, indexFile);
@@ -111,7 +111,7 @@ export class CacheIndexDat extends CacheStoreIndexSync {
         id: number,
         table: ReferenceTable,
         store: CacheStore<ApiType.SYNC>,
-        private readonly indexFile: ArrayBuffer,
+        private readonly indexFile: ArrayBufferLike,
     ) {
         super(id, table, store);
     }

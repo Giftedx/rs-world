@@ -40,7 +40,7 @@
     "react-scripts": "5.0.1",
     "react-select": "^5.10.2",
     "threads": "^1.7.0",
-    "typescript": "^5.1.6",
+    "typescript": "^5.9.3",
     "usehooks-ts": "^3.1.1",
     "webfontloader": "^1.6.28",
     "xxhash-wasm": "^1.1.0"
