@@ -29,6 +29,8 @@ import {
 } from "./FarPlayers";
 import { LiveEntity, LiveNpc, LivePlayer } from "./LiveEntity";
 import { LiveWorld } from "./LiveWorld";
+import { PlayerAppearance } from "./PlayerAppearance";
+import { isKnown, reportFault } from "./UnknownContent";
 import {
     LOC_LAYER_GROUND,
     ObjTile,
@@ -306,7 +308,11 @@ export class LiveEntityRenderer {
         }
         const index = this.orderIndex.subarray(0, count).sort(this.compareOrderDistance);
         for (let i = 0; i < count; i++) {
-            this.addEntity(order[index[i]], maxLevel);
+            try {
+                this.addEntity(order[index[i]], maxLevel);
+            } catch (e) {
+                reportFault("drawing an entity", e);
+            }
         }
         order.length = 0;
 
@@ -315,7 +321,11 @@ export class LiveEntityRenderer {
         }
 
         if (this.worldState) {
-            this.addWorldState(this.worldState, maxLevel, renderDistance);
+            try {
+                this.addWorldState(this.worldState, maxLevel, renderDistance);
+            } catch (e) {
+                reportFault("drawing the zones", e);
+            }
         }
 
         this.paintItems(camera, paintBudget);
@@ -660,6 +670,9 @@ export class LiveEntityRenderer {
         let top = -1;
         let topCost = -99999999;
         for (let i = 0; i < objs.length; i++) {
+            if (!isKnown("obj", objTypeLoader, objs[i].id)) {
+                continue;
+            }
             const type = objTypeLoader.load(objs[i].id);
             let cost = type.price;
             if (type.stackability === ObjStackability.ALWAYS) {
@@ -678,7 +691,7 @@ export class LiveEntityRenderer {
         let middle = -1;
         for (let i = 0; i < objs.length; i++) {
             const id = objs[i].id;
-            if (id === topId) {
+            if (id === topId || !isKnown("obj", objTypeLoader, id)) {
                 continue;
             }
             if (bottom === -1) {
@@ -948,7 +961,22 @@ export class LiveEntityRenderer {
         const [leftHand, rightHand] = this.getHands(e, seqId, [-1, -1]);
         const appearance =
             distance > this.detailDistance ? player.lodAppearance! : player.appearance!;
+        this.logUnknownParts(appearance);
         return { kind: "player", appearance, leftHand, rightHand };
+    }
+
+    // The worker leaves out a worn obj that the cache does not hold, and bakes no body for such an npc type.
+    private logUnknownParts(appearance: PlayerAppearance): void {
+        if (appearance.transmog !== -1) {
+            isKnown("npc", this.world.npcTypeLoader, appearance.transmog);
+            return;
+        }
+        const loader = this.objTypeLoader;
+        for (const part of appearance.parts) {
+            if (loader && part >= 0x200) {
+                isKnown("obj", loader, part - 0x200);
+            }
+        }
     }
 
     private requestPage(
@@ -968,7 +996,9 @@ export class LiveEntityRenderer {
         this.pages.set(key, "loading");
         this.pendingBakes++;
         this.workerPool
-            .queueEntityAnim(skipPaint ? { key, spec, seqId, skipPaint: true } : { key, spec, seqId })
+            .queueEntityAnim(
+                skipPaint ? { key, spec, seqId, skipPaint: true } : { key, spec, seqId },
+            )
             .then((data) => {
                 if (this.deleted || this.pages.get(key) !== "loading") {
                     return;
@@ -1079,7 +1109,9 @@ export class LiveEntityRenderer {
         painted.length = 0;
         this.paintedRanges.length = 0;
         const maxDistance = budget?.maxDistance ?? PAINT_DISTANCE;
-        const maxIndices = budget ? Math.min(budget.maxFaces * 3, this.paintedIndices.length) : this.paintedIndices.length;
+        const maxIndices = budget
+            ? Math.min(budget.maxFaces * 3, this.paintedIndices.length)
+            : this.paintedIndices.length;
         const base =
             budget?.append &&
             this.paintedCursor > 0 &&

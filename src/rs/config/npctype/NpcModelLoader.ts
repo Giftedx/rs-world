@@ -36,6 +36,10 @@ export class NpcModelLoader {
 
         let model = this.modelCache.get(npcType.id);
         if (!model) {
+            if (!npcType.modelIds) {
+                // A type with no models, or one that the cache does not hold.
+                return undefined;
+            }
             const models = new Array<ModelData>(npcType.modelIds.length);
             for (let i = 0; i < models.length; i++) {
                 const modelData = this.modelLoader.getModel(npcType.modelIds[i]);

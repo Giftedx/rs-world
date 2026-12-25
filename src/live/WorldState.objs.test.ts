@@ -3,8 +3,8 @@ import { WorldState, getLocKey, getTileKey } from "./WorldState";
 import { ZoneRecord } from "./protocol";
 
 function createState(): WorldState {
-    const locTypeLoader = { load: () => ({ seqId: -1 }) } as any;
-    const seqTypeLoader = { load: () => ({ frameIds: [] }) } as any;
+    const locTypeLoader = { load: () => ({ seqId: -1 }), getCount: () => 3000 } as any;
+    const seqTypeLoader = { load: () => ({ frameIds: [] }), getCount: () => 1000 } as any;
     return new WorldState(locTypeLoader, seqTypeLoader, {} as any, undefined);
 }
 
