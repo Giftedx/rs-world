@@ -5,6 +5,7 @@ import WebFont from "webfontloader";
 
 import { OsrsLoadingBar } from "../components/rs/loading/OsrsLoadingBar";
 import { getDefaultFeedUrl } from "../live/LiveController";
+import { notifyNoWorld } from "../live/embed";
 import { DownloadProgress } from "../rs/cache/CacheFiles";
 import { formatBytes } from "../util/BytesUtil";
 import { isSharedMemorySupported, isTouchDevice, isWallpaperEngine } from "../util/DeviceUtil";
@@ -52,15 +53,19 @@ function MapViewerApp() {
     useEffect(() => {
         const abortController = new AbortController();
 
+        const showNoWorld = (reason: "webgl2" | "load", text: string) => {
+            setErrorMessage(text);
+            notifyNoWorld(reason, text);
+        };
+
         const load = async () => {
             if (!WebGLMapViewerRenderer.isSupported()) {
-                setErrorMessage("WebGL2 is not supported. Please update your browser or OS.");
+                showNoWorld("webgl2", "WebGL2 is not supported. Please update your browser or OS.");
                 return;
             }
 
             const cacheList = await cachesPromise;
             if (!cacheList) {
-                setErrorMessage("Failed to load cache list");
                 throw new Error("No caches found");
             }
 
@@ -78,7 +83,9 @@ function MapViewerApp() {
 
             const [cache, npcSpawns] = await Promise.all([
                 loadCacheFiles(cacheInfo, abortController.signal, setDownloadProgress),
-                skipStaticNpcSpawns ? Promise.resolve([]) : fetchNpcSpawns(getNpcSpawnsUrl(cacheInfo)),
+                skipStaticNpcSpawns
+                    ? Promise.resolve([])
+                    : fetchNpcSpawns(getNpcSpawnsUrl(cacheInfo)),
             ]);
 
             const mapImageCache = await caches.open("map-images");
@@ -102,7 +109,8 @@ function MapViewerApp() {
             }
             console.error(error);
             setDownloadProgress(undefined);
-            setErrorMessage(
+            showNoWorld(
+                "load",
                 error instanceof Error ? error.message : "Failed to load the world. Please reload.",
             );
         });

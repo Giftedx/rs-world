@@ -14,8 +14,9 @@ body {
     height: 100vh;
     height: 100dvh;
 
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen", "Ubuntu",
-        "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
+    font-family:
+        -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell",
+        "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow: hidden;
@@ -38,6 +39,12 @@ body {
 canvas {
     outline: none;
     border: none;
+}
+
+/* The view fills its window, so the ring of the keyboard focus is inside its edge. */
+canvas:focus-visible {
+    outline: 3px solid #ffcf3f;
+    outline-offset: -3px;
 }
 
 .center-container {

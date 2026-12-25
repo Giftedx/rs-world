@@ -27,6 +27,12 @@ export abstract class MapViewerRenderer<T extends MapSquare = MapSquare> extends
 
     constructor(public mapViewer: MapViewer) {
         super();
+        // The role makes a screen reader pass the arrow keys on to the view.
+        this.canvas.setAttribute("role", "application");
+        this.canvas.setAttribute(
+            "aria-label",
+            "Live 3D view of the world. Arrow keys turn the camera.",
+        );
         this.mapManager = new MapManager(
             mapViewer.workerPool.size * 2,
             this.queueLoadMap.bind(this),
@@ -92,7 +98,7 @@ export abstract class MapViewerRenderer<T extends MapSquare = MapSquare> extends
         if (inputManager.isShiftDown()) {
             cameraSpeedMult = 10.0;
         }
-        if (inputManager.isKeyDown("Tab")) {
+        if (inputManager.isKeyDown("KeyX")) {
             cameraSpeedMult = 0.1;
         }
 
