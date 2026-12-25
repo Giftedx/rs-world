@@ -4,9 +4,6 @@ import { BrowserRouter } from "react-router";
 
 import "./index.css";
 import MapViewerApp from "./mapviewer/MapViewerApp";
-import { Bzip2 } from "./rs/compression/Bzip2";
-
-Bzip2.initWasm();
 
 window.wallpaperPropertyListener = {
     applyGeneralProperties: (properties: any) => {

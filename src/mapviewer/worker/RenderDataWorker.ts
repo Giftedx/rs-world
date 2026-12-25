@@ -8,7 +8,6 @@ import {
     CacheLoaderFactory,
     getCacheLoaderFactory,
 } from "../../rs/cache/loader/CacheLoaderFactory";
-import { Bzip2 } from "../../rs/compression/Bzip2";
 import { BasTypeLoader } from "../../rs/config/bastype/BasTypeLoader";
 import { LocModelLoader } from "../../rs/config/loctype/LocModelLoader";
 import { LocTypeLoader } from "../../rs/config/loctype/LocTypeLoader";
@@ -32,10 +31,6 @@ import { MinimapData, loadMinimapBlob } from "./MinimapData";
 import { RenderDataLoader, renderDataLoaderSerializer } from "./RenderDataLoader";
 
 registerSerializer(renderDataLoaderSerializer);
-
-export type WorkerWasm = {
-    bz2?: WebAssembly.Module | ArrayBuffer;
-};
 
 export type WorkerState = {
     cache: LoadedCache;
@@ -73,12 +68,8 @@ export type WorkerState = {
 
 let workerStatePromise: Promise<WorkerState> | undefined;
 
-async function initWorker(
-    cache: LoadedCache,
-    npcSpawns: NpcSpawn[],
-    wasm?: WorkerWasm,
-): Promise<WorkerState> {
-    await Promise.all([Bzip2.initWasm(wasm?.bz2), Hasher.init()]);
+async function initWorker(cache: LoadedCache, npcSpawns: NpcSpawn[]): Promise<WorkerState> {
+    await Hasher.init();
 
     const cacheSystem = CacheSystem.fromFiles(cache.type, cache.files);
 
@@ -217,11 +208,11 @@ function clearCache(workerState: WorkerState): void {
 }
 
 const worker = {
-    initCache(cache: LoadedCache, npcSpawns: NpcSpawn[], wasm?: WorkerWasm) {
+    initCache(cache: LoadedCache, npcSpawns: NpcSpawn[]) {
         if (process.env.NODE_ENV === "development") {
             console.log("init worker", cache.info);
         }
-        workerStatePromise = initWorker(cache, npcSpawns, wasm);
+        workerStatePromise = initWorker(cache, npcSpawns);
     },
     initDataLoader<I, D>(dataLoader: RenderDataLoader<I, D>) {
         dataLoader.init();

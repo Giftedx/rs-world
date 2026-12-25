@@ -145,9 +145,6 @@ describe("native ?client=1 dashboard camera defaults", () => {
         let Camera!: typeof import("../mapviewer/Camera").Camera;
         let MapViewer!: typeof import("../mapviewer/MapViewer").MapViewer;
         jest.isolateModules(() => {
-            jest.doMock("../rs/compression/Bzip2", () => ({
-                Bzip2: { initWasm: () => Promise.resolve(), wasmModule: undefined },
-            }));
             jest.doMock("../util/DeviceUtil", () => ({
                 isTouchDevice: false,
                 isMobileDevice: false,

@@ -4,12 +4,11 @@ import { WorkerDescriptor } from "threads/dist/master/pool-types";
 import { ObservablePromise } from "threads/dist/observable-promise";
 
 import { EntityAnimData, EntityAnimRequest } from "../../live/EntityModelLoader";
-import { Bzip2 } from "../../rs/compression/Bzip2";
 import { LoadedCache } from "../Caches";
 import { NpcSpawn } from "../data/npc/NpcSpawn";
 import { MinimapData } from "./MinimapData";
 import { RenderDataLoader } from "./RenderDataLoader";
-import { RenderDataWorker, WorkerWasm } from "./RenderDataWorker";
+import { RenderDataWorker } from "./RenderDataWorker";
 
 type RenderDataWorkerThread = ModuleThread<RenderDataWorker>;
 
@@ -25,8 +24,8 @@ export class RenderDataWorkerPool {
     }
 
     // Resolves when every worker has the cache that initCache sent last. The pool starts a task on a worker as soon as
-    // the worker runs, but initCache reaches the worker only after the WebAssembly loads on this thread. A worker
-    // without its cache throws "Worker not initialized", so each task that reads the cache waits for this first.
+    // the worker runs. A worker without its cache throws "Worker not initialized", so each task that reads the cache
+    // waits for this first.
     private cacheReady: Promise<void> | undefined;
 
     constructor(
@@ -36,21 +35,7 @@ export class RenderDataWorkerPool {
     ) {}
 
     initCache(cache: LoadedCache, npcSpawns: NpcSpawn[]): Promise<void> {
-        const wasmReady: Promise<WorkerWasm | undefined> = Bzip2.initWasm()
-            .catch(() => undefined)
-            .then(() => (Bzip2.wasmModule ? { bz2: Bzip2.wasmModule } : undefined));
-        const ready = Promise.all(
-            this.workers.map((worker) =>
-                Promise.all([worker.init, wasmReady]).then(async ([w, wasm]) => {
-                    try {
-                        await w.initCache(cache, npcSpawns, wasm);
-                    } catch {
-                        // Fall back without shared WebAssembly.Module if structured clone rejects it.
-                        await w.initCache(cache, npcSpawns);
-                    }
-                }),
-            ),
-        ).then(() => undefined);
+        const ready = this.runAll((w) => w.initCache(cache, npcSpawns));
         this.cacheReady = ready;
         return ready;
     }
