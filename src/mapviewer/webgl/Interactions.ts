@@ -44,13 +44,11 @@ export class Interactions {
             return;
         }
 
-        if (!this.pixelBuf) {
-            this.pixelBuf = gl.createBuffer();
-            gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pixelBuf);
-            gl.bufferData(gl.PIXEL_PACK_BUFFER, this.interactBuffer.byteLength, gl.STREAM_READ);
-        } else {
-            gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pixelBuf);
-        }
+        this.pixelBuf ??= gl.createBuffer();
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pixelBuf);
+        // New storage for each read: Chrome keeps a copy of the last read in shared memory, and logs a performance
+        // warning for each frame that writes over it.
+        gl.bufferData(gl.PIXEL_PACK_BUFFER, this.interactBuffer.byteLength, gl.STREAM_READ);
         gl.readPixels(readX, readY, this.readWidth, this.readHeight, PicoGL.RGBA, PicoGL.FLOAT, 0);
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
 
