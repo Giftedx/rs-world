@@ -24,7 +24,7 @@ function makeFakeGl(width = 800, height = 600) {
     return gl as unknown as WebGL2RenderingContext & typeof gl;
 }
 
-test("reuses one persistent PBO across hover frames and releases resources in delete()", () => {
+test("reuses one PBO across hover frames, with new storage for each read, and releases it in delete()", () => {
     const gl = makeFakeGl(800, 600);
     const inter = new Interactions(2);
     const hovered = new Set<number>();
@@ -41,7 +41,8 @@ test("reuses one persistent PBO across hover frames and releases resources in de
     // Second frame reuses the existing PBO instead of creating/destroying a buffer.
     inter.read(gl, 120, 120);
     expect(gl.createBuffer).toHaveBeenCalledTimes(1);
-    expect(gl.bufferData).toHaveBeenCalledTimes(1);
+    // Chrome logs a warning for each read into storage that it has read back before.
+    expect(gl.bufferData).toHaveBeenCalledTimes(2);
     expect(gl.readPixels).toHaveBeenCalledTimes(2);
 
     // Teardown releases both the in-flight sync and the persistent PBO.
