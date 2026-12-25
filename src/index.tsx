@@ -3,7 +3,10 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router";
 
 import "./index.css";
+import { limitConnections } from "./live/connectPolicy";
 import MapViewerApp from "./mapviewer/MapViewerApp";
+
+limitConnections();
 
 window.wallpaperPropertyListener = {
     applyGeneralProperties: (properties: any) => {

@@ -2,6 +2,27 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <% if (process.env.NODE_ENV === "production") { %>
+    <!-- The viewer shows names and chat of strangers. This policy is a second wall behind the escaping: only the
+         files of this site run or load. The first hash is that of an empty style element, which the style libraries
+         fill by script. The second is that of the colour picker (contentPolicy.test.ts). The address of the page
+         names the feed, so connect-src names no host here: src/live/connectPolicy.ts adds the hosts. The development
+         server adds styles as text, so it has no policy. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="
+        default-src 'none';
+        script-src 'self';
+        worker-src 'self';
+        connect-src * blob:;
+        img-src 'self' data: blob:;
+        style-src 'self' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='
+          'sha256-I2px+fnpbN4E5+Djrj7aoTIyq9yyREkuVl19f4Sye9A=';
+        font-src 'self';
+        base-uri 'none';
+        form-action 'none'"
+    />
+    <% } %>
     <!-- GitHub Pages can't send COOP/COEP headers; this service worker adds them so the viewer
          gets SharedArrayBuffer. It does nothing where the host already sets them. -->
     <script src="%PUBLIC_URL%/coi-serviceworker.js"></script>

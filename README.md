@@ -173,6 +173,11 @@ Elsewhere, `yarn build` gives a static site. Copy `caches/` to `build/caches/` a
   off localhost.
 - `PUBLIC_URL=/<path>` at build time when the site isn't served from the domain root.
 
+The built page has a content policy (`public/index.html`): it runs only the files of its own site, and it
+connects only to its own host and to the hosts that its address names (`live`, `hideNamesFrom`,
+`highlightFrom`). A page cannot say in its text who may frame it. If only one site embeds yours, send the
+header `Content-Security-Policy: frame-ancestors <that site>`.
+
 On the engine side, see the deployment notes in [DESIGN.md](DESIGN.md#deploying-the-feed).
 
 ## Credits
