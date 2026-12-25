@@ -33,6 +33,12 @@ async function check() {
     assert.match(svg.data, /<svg/);
     const select = createRequire(require.resolve("css-select"));
     assert.equal(select("css-what").parse("svg > path")[0][2].name, "path");
+    const styled = '<svg xmlns="http://www.w3.org/2000/svg"><style>.a > path{fill:red}</style><g class="a"><path d="M0 0h1"/></g></svg>';
+    assert.match(loader("svgo").optimize(styled, { plugins: ["inlineStyles"] }).data, /<path[^>]* style="fill:red"/);
+    // renderkid prints the build errors of html-webpack-plugin. Its css-select fails without a matching domutils.
+    const render = createRequire(require.resolve("renderkid"));
+    const list = render("htmlparser2").parseDocument('<ul><li class="a">one</li><li>two</li></ul>');
+    assert.equal(render("css-select").selectOne("ul > li.a + li", list).children[0].data, "two");
     assert.equal(typeof require("@svgr/webpack"), "function");
     assert.equal(typeof require("resolve-url-loader"), "function");
     assert.equal(require("serialize-javascript")({ value: 1 }), '{"value":1}');
