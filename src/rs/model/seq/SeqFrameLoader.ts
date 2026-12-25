@@ -30,6 +30,9 @@ export class DatSeqFrameLoader implements SeqFrameLoader {
         const frames: Map<number, SeqFrame> = new Map();
 
         for (let i = 0; i < frameMapIndex.getArchiveCount(); i++) {
+            if (!frameMapIndex.archiveExists(i)) {
+                continue;
+            }
             try {
                 const file = frameMapIndex.getFile(i, 0);
                 if (!file) {
