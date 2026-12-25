@@ -32,7 +32,7 @@
     "js-xxhash": "^5.0.1",
     "jszip": "^3.10.2",
     "leva": "^0.10.1",
-    "pako": "^2.1.0",
+    "pako": "^3.0.3",
     "picogl": "^0.17.9",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
@@ -44,7 +44,6 @@
     "threads": "^1.7.0",
     "typescript": "^5.1.6",
     "usehooks-ts": "^3.1.1",
-    "wasm-gzip": "^1.0.1",
     "web-vitals": "^2.1.0",
     "webfontloader": "^1.6.28",
     "xxhash-wasm": "^1.1.0"
@@ -92,8 +91,6 @@
   "devDependencies": {
     "@craco/craco": "^7.1.0",
     "@trivago/prettier-plugin-sort-imports": "^7.0.0",
-    "@types/gzip-js": "^0.3.5",
-    "@types/pako": "^2.0.3",
     "@types/react-modal": "^3.16.3",
     "@types/webfontloader": "^1.6.38",
     "adm-zip": "^0.6.1",

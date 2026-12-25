@@ -9,7 +9,6 @@ import {
     getCacheLoaderFactory,
 } from "../../rs/cache/loader/CacheLoaderFactory";
 import { Bzip2 } from "../../rs/compression/Bzip2";
-import { Gzip } from "../../rs/compression/Gzip";
 import { BasTypeLoader } from "../../rs/config/bastype/BasTypeLoader";
 import { LocModelLoader } from "../../rs/config/loctype/LocModelLoader";
 import { LocTypeLoader } from "../../rs/config/loctype/LocTypeLoader";
@@ -36,7 +35,6 @@ registerSerializer(renderDataLoaderSerializer);
 
 export type WorkerWasm = {
     bz2?: WebAssembly.Module | ArrayBuffer;
-    gzip?: WebAssembly.Module | ArrayBuffer;
 };
 
 export type WorkerState = {
@@ -80,7 +78,7 @@ async function initWorker(
     npcSpawns: NpcSpawn[],
     wasm?: WorkerWasm,
 ): Promise<WorkerState> {
-    await Promise.all([Bzip2.initWasm(wasm?.bz2), Gzip.initWasm(wasm?.gzip), Hasher.init()]);
+    await Promise.all([Bzip2.initWasm(wasm?.bz2), Hasher.init()]);
 
     const cacheSystem = CacheSystem.fromFiles(cache.type, cache.files);
 

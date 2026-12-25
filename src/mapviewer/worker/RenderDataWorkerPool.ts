@@ -5,7 +5,6 @@ import { ObservablePromise } from "threads/dist/observable-promise";
 
 import { EntityAnimData, EntityAnimRequest } from "../../live/EntityModelLoader";
 import { Bzip2 } from "../../rs/compression/Bzip2";
-import { Gzip } from "../../rs/compression/Gzip";
 import { LoadedCache } from "../Caches";
 import { NpcSpawn } from "../data/npc/NpcSpawn";
 import { MinimapData } from "./MinimapData";
@@ -16,7 +15,10 @@ type RenderDataWorkerThread = ModuleThread<RenderDataWorker>;
 
 export class RenderDataWorkerPool {
     // spawnWorker is spawnRenderDataWorker in the app. It comes in as an argument, so this file has no `import.meta`.
-    static create(size: number, spawnWorker: () => Promise<RenderDataWorkerThread>): RenderDataWorkerPool {
+    static create(
+        size: number,
+        spawnWorker: () => Promise<RenderDataWorkerThread>,
+    ): RenderDataWorkerPool {
         const pool = Pool(() => spawnWorker(), size);
         const workers = pool["workers"] as WorkerDescriptor<RenderDataWorkerThread>[];
         return new RenderDataWorkerPool(pool, workers, size);
@@ -34,14 +36,9 @@ export class RenderDataWorkerPool {
     ) {}
 
     initCache(cache: LoadedCache, npcSpawns: NpcSpawn[]): Promise<void> {
-        const wasmReady: Promise<WorkerWasm | undefined> = Promise.all([
-            Bzip2.initWasm().catch(() => undefined),
-            Gzip.initWasm().catch(() => undefined),
-        ]).then(() =>
-            Bzip2.wasmModule || Gzip.wasmModule
-                ? { bz2: Bzip2.wasmModule, gzip: Gzip.wasmModule }
-                : undefined,
-        );
+        const wasmReady: Promise<WorkerWasm | undefined> = Bzip2.initWasm()
+            .catch(() => undefined)
+            .then(() => (Bzip2.wasmModule ? { bz2: Bzip2.wasmModule } : undefined));
         const ready = Promise.all(
             this.workers.map((worker) =>
                 Promise.all([worker.init, wasmReady]).then(async ([w, wasm]) => {
