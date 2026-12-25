@@ -18,3 +18,7 @@ updates:
     groups:
       compatible-npm:
         update-types: ["minor", "patch"]
+    ignore:
+      # react-scripts 5 loads the JavaScript API of TypeScript. TypeScript 7 does not have it.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
