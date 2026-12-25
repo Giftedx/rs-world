@@ -17,6 +17,7 @@ import {
     getPreanimMove,
 } from "./LiveEntity";
 import { decodePlayerAppearance } from "./PlayerAppearance";
+import { isKnown, reportFault } from "./UnknownContent";
 import { FeedEntity, FeedRoster, FeedTick, RosterPlayer } from "./protocol";
 
 const DUPLICATE_RESET = 1;
@@ -99,12 +100,20 @@ export class LiveWorld {
         }
         if (msg.p) {
             for (const record of msg.p) {
-                this.applyPlayer(record);
+                try {
+                    this.applyPlayer(record);
+                } catch (e) {
+                    reportFault("player record", e);
+                }
             }
         }
         if (msg.n) {
             for (const record of msg.n) {
-                this.applyNpc(record);
+                try {
+                    this.applyNpc(record);
+                } catch (e) {
+                    reportFault("npc record", e);
+                }
             }
         }
     }
@@ -228,6 +237,7 @@ export class LiveWorld {
                 }
             }
             player.setAppearance(decodePlayerAppearance(base64ToBytes(record.ap)));
+            this.dropUnknownAnims(player);
             if (player.name) {
                 this.playerByName.set(player.name.toLowerCase(), player);
             }
@@ -248,12 +258,14 @@ export class LiveWorld {
         }
         if (record.t !== undefined) {
             const npcType = this.npcTypeLoader.load(record.t);
+            // A type that the cache does not hold is hidden, like one that a variable hides: the npc still moves, and
+            // others can face it.
+            const shown = isKnown("npc", this.npcTypeLoader, record.t) ? npcType : undefined;
             npc.setType(
                 npcType,
-                npcType.transforms
-                    ? npcType.transform(this.varManager, this.npcTypeLoader)
-                    : npcType,
+                shown?.transforms ? shown.transform(this.varManager, this.npcTypeLoader) : shown,
             );
+            this.dropUnknownAnims(npc);
         }
         if (!npc.npcType) {
             this.npcs.delete(record.i);
@@ -352,7 +364,8 @@ export class LiveWorld {
 
         if (record.sp) {
             const [id, height, delay] = record.sp;
-            e.spotanimId = id === 65535 ? -1 : id;
+            const loader = this.spotAnimTypeLoader;
+            e.spotanimId = loader && isKnown("spotanim", loader, id) ? id : -1;
             e.spotanimHeight = height;
             e.spotanimLastCycle = loopCycle + delay;
             e.spotanimFrame = 0;
@@ -375,10 +388,24 @@ export class LiveWorld {
         }
     }
 
+    // -1 (no anim) for a seq that the cache does not hold. Every anim of an entity goes through here as it comes in, so
+    // the per-cycle code and the renderer can read the seq of any anim that is not -1.
+    private knownAnim(seqId: number): number {
+        return isKnown("seq", this.seqTypeLoader, seqId) ? seqId : -1;
+    }
+
+    private dropUnknownAnims(e: LiveEntity): void {
+        e.readyanim = this.knownAnim(e.readyanim);
+        e.turnanim = this.knownAnim(e.turnanim);
+        e.walkanim = this.knownAnim(e.walkanim);
+        e.walkanim_b = this.knownAnim(e.walkanim_b);
+        e.walkanim_l = this.knownAnim(e.walkanim_l);
+        e.walkanim_r = this.knownAnim(e.walkanim_r);
+        e.runanim = this.knownAnim(e.runanim);
+    }
+
     private applyAnim(e: LiveEntity, seqId: number, delay: number): void {
-        if (seqId === 65535) {
-            seqId = -1;
-        }
+        seqId = this.knownAnim(seqId);
         if (seqId === e.primaryAnim) {
             e.primaryAnimLoop = 0;
         }
@@ -426,10 +453,19 @@ export class LiveWorld {
     cycle(): void {
         this.loopCycle++;
         for (const player of this.players.values()) {
-            this.moveEntity(player);
+            this.stepEntity(player);
         }
         for (const npc of this.npcs.values()) {
-            this.moveEntity(npc);
+            this.stepEntity(npc);
+        }
+    }
+
+    // An entity whose step fails stays where it is: the others, and the frame, go on.
+    private stepEntity(e: LiveEntity): void {
+        try {
+            this.moveEntity(e);
+        } catch (error) {
+            reportFault("entity step", error);
         }
     }
 

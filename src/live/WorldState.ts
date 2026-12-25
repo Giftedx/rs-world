@@ -6,6 +6,7 @@ import { SeqTypeLoader } from "../rs/config/seqtype/SeqTypeLoader";
 import { SpotAnimType } from "../rs/config/spotanimtype/SpotAnimType";
 import { SeqFrameLoader } from "../rs/model/seq/SeqFrameLoader";
 import { LiveWorld } from "./LiveWorld";
+import { isKnown, reportFault } from "./UnknownContent";
 import { ZoneRecord } from "./protocol";
 
 // What a logged-in player sees of the engine's zones that is not a player or npc: loc changes
@@ -327,57 +328,55 @@ export class WorldState {
             this.serverTick = tick;
         }
         for (const record of records) {
-            if (record.e === "za") {
-                this.setArea(feed, tick, writer, record);
-                continue;
+            try {
+                this.applyRecord(feed, tick, writer, world, record);
+            } catch (e) {
+                reportFault("zone record", e);
             }
-            const zone = this.getZoneToApply(feed, tick, writer, record.x, record.z, record.l);
-            if (!zone) {
-                continue;
-            }
-            switch (record.e) {
-                case "la":
-                    this.setLoc(zone, record.x, record.z, record.l, record.id, record.s, record.r);
-                    break;
-                case "ld":
-                    this.setLoc(
-                        zone,
-                        record.x,
-                        record.z,
-                        record.l,
-                        REMOVED_LOC,
-                        record.s,
-                        record.r,
-                    );
-                    break;
-                case "an":
-                    this.animateLoc(
-                        zone,
-                        record.x,
-                        record.z,
-                        record.l,
-                        record.s,
-                        record.r,
-                        record.q,
-                    );
-                    break;
-                case "oa":
-                    this.addObj(zone, record.x, record.z, record.l, record.id, record.n);
-                    break;
-                case "od":
-                    this.delObj(record.x, record.z, record.l, record.id);
-                    break;
-                case "oc":
-                    this.countObj(record.x, record.z, record.l, record.id, record.n0, record.n);
-                    break;
-                case "ma":
-                    this.addMapAnim(record.x, record.z, record.l, record.id, record.h, record.d);
-                    break;
-                case "pj":
-                    this.addProjectile(world, record);
-                    break;
-                // lm (a loc merged into a player's model, e.g. agility shortcuts) isn't drawn.
-            }
+        }
+    }
+
+    private applyRecord(
+        feed: number,
+        tick: number,
+        writer: number,
+        world: LiveWorld,
+        record: ZoneRecord,
+    ): void {
+        if (record.e === "za") {
+            this.setArea(feed, tick, writer, record);
+            return;
+        }
+        const zone = this.getZoneToApply(feed, tick, writer, record.x, record.z, record.l);
+        if (!zone) {
+            return;
+        }
+        switch (record.e) {
+            case "la":
+                this.setLoc(zone, record.x, record.z, record.l, record.id, record.s, record.r);
+                break;
+            case "ld":
+                this.setLoc(zone, record.x, record.z, record.l, REMOVED_LOC, record.s, record.r);
+                break;
+            case "an":
+                this.animateLoc(zone, record.x, record.z, record.l, record.s, record.r, record.q);
+                break;
+            case "oa":
+                this.addObj(zone, record.x, record.z, record.l, record.id, record.n);
+                break;
+            case "od":
+                this.delObj(record.x, record.z, record.l, record.id);
+                break;
+            case "oc":
+                this.countObj(record.x, record.z, record.l, record.id, record.n0, record.n);
+                break;
+            case "ma":
+                this.addMapAnim(record.x, record.z, record.l, record.id, record.h, record.d);
+                break;
+            case "pj":
+                this.addProjectile(world, record);
+                break;
+            // lm (a loc merged into a player's model, e.g. agility shortcuts) isn't drawn.
         }
     }
 
@@ -544,8 +543,11 @@ export class WorldState {
         loc.shape = shape;
         loc.angle = angle;
         loc.explicitAnim = false;
-        // A changed loc plays its type's own anim from a random frame, like the client's addLoc.
-        const seqId = id >= 0 ? this.locTypeLoader.load(id)?.seqId ?? -1 : -1;
+        // A changed loc plays its type's own anim from a random frame, like the client's addLoc. One that the cache
+        // does not hold draws nothing, and still takes the place of the loc it replaced.
+        const seqId = isKnown("loc", this.locTypeLoader, id)
+            ? this.locTypeLoader.load(id).seqId
+            : -1;
         this.startAnim(loc, seqId, true);
         this.notifyLoc(loc);
     }
@@ -587,7 +589,9 @@ export class WorldState {
     }
 
     private startAnim(loc: LocOverride, seqId: number, randomFrame: boolean): void {
-        const seq = seqId !== -1 ? this.seqTypeLoader.load(seqId) : undefined;
+        const seq = isKnown("seq", this.seqTypeLoader, seqId)
+            ? this.seqTypeLoader.load(seqId)
+            : undefined;
         const frameCount = seq?.frameIds?.length ?? 0;
         if (!seq || frameCount === 0) {
             loc.seq = undefined;
@@ -709,11 +713,13 @@ export class WorldState {
     }
 
     private getSpotSeq(spotAnim: number): SeqType | undefined {
-        const spot = this.spotAnimTypeLoader?.load(spotAnim);
-        if (!spot || spot.sequenceId === -1) {
+        const loader = this.spotAnimTypeLoader;
+        const seqId =
+            loader && isKnown("spotanim", loader, spotAnim) ? loader.load(spotAnim).sequenceId : -1;
+        if (!isKnown("seq", this.seqTypeLoader, seqId)) {
             return undefined;
         }
-        const seq = this.seqTypeLoader.load(spot.sequenceId);
+        const seq = this.seqTypeLoader.load(seqId);
         return seq.frameIds && seq.frameIds.length > 0 ? seq : undefined;
     }
 
@@ -809,7 +815,6 @@ export class WorldState {
                     for (
                         anim.animCycle += delta;
                         anim.animCycle > this.frameDelay(seq, anim.animFrame);
-
                     ) {
                         anim.animCycle -= this.frameDelay(seq, anim.animFrame) + 1;
                         anim.animFrame++;
@@ -857,8 +862,8 @@ export class WorldState {
                 proj.target > 0
                     ? proj.world.npcs.get(proj.target - 1)
                     : proj.target < 0
-                    ? proj.world.players.get(-proj.target - 1)
-                    : undefined;
+                      ? proj.world.players.get(-proj.target - 1)
+                      : undefined;
             if (target) {
                 const ground = this.groundHeight?.(proj.level, target.x, target.z);
                 if (ground !== undefined) {

@@ -14,9 +14,15 @@ const TYPES: Record<number, any> = {
     4: { id: 4, name: "Banshee", combatLevel: 23 },
 };
 
+// The cache holds each npc type above, and the one seq that a decoded appearance names.
+function createWorld(): LiveWorld {
+    const npcs = { load: (id: number) => TYPES[id], getCount: () => 5 } as any;
+    const seqs = { load: () => ({}), getCount: () => 1 } as any;
+    return new LiveWorld(npcs, seqs, {} as any, undefined, {} as any);
+}
+
 function npcFor(type: number) {
-    const loader = { load: (id: number) => TYPES[id] } as any;
-    const world = new LiveWorld(loader, {} as any, {} as any, undefined, {} as any);
+    const world = createWorld();
     world.applyTick({
         t: "tick",
         k: 1,
@@ -43,8 +49,7 @@ test("any other npc is shown as itself", () => {
 });
 
 test("applyRoster reuses slot index across deltas and survives area-stream resets", () => {
-    const loader = { load: (id: number) => TYPES[id] } as any;
-    const world = new LiveWorld(loader, {} as any, {} as any, undefined, {} as any);
+    const world = createWorld();
     world.applyRoster({
         t: "roster",
         k: 10,
@@ -88,9 +93,15 @@ test("applyRoster reuses slot index across deltas and survives area-stream reset
 });
 
 test("applyRoster delta mutates moving player tuple in place while returning a new array reference", () => {
-    const loader = { load: (id: number) => TYPES[id] } as any;
-    const world = new LiveWorld(loader, {} as any, {} as any, undefined, {} as any);
-    const alice = [1, "Alice", 3200, 3200, 0, 50] as [number, string, number, number, number, number];
+    const world = createWorld();
+    const alice = [1, "Alice", 3200, 3200, 0, 50] as [
+        number,
+        string,
+        number,
+        number,
+        number,
+        number,
+    ];
     world.applyRoster({ t: "roster", k: 1, npcs: 0, p: [alice] });
     const prevRoster = world.rosterPlayers;
 
@@ -109,8 +120,7 @@ test("applyRoster delta mutates moving player tuple in place while returning a n
 });
 
 test("findPlayer maintains case-insensitive index across replacements, removals, and clear", () => {
-    const loader = { load: (id: number) => TYPES[id] } as any;
-    const world = new LiveWorld(loader, {} as any, {} as any, undefined, {} as any);
+    const world = createWorld();
     const makeAp = (name: string) => {
         const chars = "_abcdefghijklmnopqrstuvwxyz0123456789";
         let hash = 0n;
@@ -118,8 +128,20 @@ test("findPlayer maintains case-insensitive index across replacements, removals,
             const idx = chars.indexOf(ch);
             hash = hash * 37n + BigInt(idx < 0 ? 0 : idx);
         }
-        const nameBytes = Array.from({ length: 8 }, (_, i) => Number((hash >> BigInt((7 - i) * 8)) & 0xffn));
-        const bytes = [0, 0, ...Array(12).fill(0), ...Array(5).fill(0), ...Array(14).fill(0), ...nameBytes, 50, 0, 0];
+        const nameBytes = Array.from({ length: 8 }, (_, i) =>
+            Number((hash >> BigInt((7 - i) * 8)) & 0xffn),
+        );
+        const bytes = [
+            0,
+            0,
+            ...Array(12).fill(0),
+            ...Array(5).fill(0),
+            ...Array(14).fill(0),
+            ...nameBytes,
+            50,
+            0,
+            0,
+        ];
         return btoa(String.fromCharCode(...bytes));
     };
     const p1 = { i: 4, f: 1, x: 3200, z: 3200, l: 0, ap: makeAp("Alice") };
@@ -128,7 +150,12 @@ test("findPlayer maintains case-insensitive index across replacements, removals,
     expect(world.findPlayer("alice")).toBe(first);
 
     // Replace slot 4 with a new player name.
-    world.applyTick({ t: "tick", k: 2, ms: 400, p: [{ i: 4, f: 1, x: 3200, z: 3200, l: 0, ap: makeAp("Bob") } as any] });
+    world.applyTick({
+        t: "tick",
+        k: 2,
+        ms: 400,
+        p: [{ i: 4, f: 1, x: 3200, z: 3200, l: 0, ap: makeAp("Bob") } as any],
+    });
     expect(world.findPlayer("alice")).toBeUndefined();
     expect(world.findPlayer("BOB")).toBe(world.players.get(4)!);
 
@@ -137,16 +164,27 @@ test("findPlayer maintains case-insensitive index across replacements, removals,
     expect(world.findPlayer("bob")).toBeUndefined();
 
     // Clear removes indexed entries.
-    world.applyTick({ t: "tick", k: 4, ms: 400, p: [{ i: 5, f: 1, x: 3200, z: 3200, l: 0, ap: makeAp("Carol") } as any] });
+    world.applyTick({
+        t: "tick",
+        k: 4,
+        ms: 400,
+        p: [{ i: 5, f: 1, x: 3200, z: 3200, l: 0, ap: makeAp("Carol") } as any],
+    });
     expect(world.findPlayer("carol")).toBe(world.players.get(5)!);
     world.clear();
     expect(world.findPlayer("carol")).toBeUndefined();
 });
 
 test("findRosterPlayer tracks full rosters, delta joins/moves/leaves, and slot name reuse in O(1)", () => {
-    const loader = { load: (id: number) => TYPES[id] } as any;
-    const world = new LiveWorld(loader, {} as any, {} as any, undefined, {} as any);
-    const alice = [1, "Alice", 3200, 3200, 0, 50] as [number, string, number, number, number, number];
+    const world = createWorld();
+    const alice = [1, "Alice", 3200, 3200, 0, 50] as [
+        number,
+        string,
+        number,
+        number,
+        number,
+        number,
+    ];
     const bob = [2, "Bob", 3210, 3210, 0, 75] as [number, string, number, number, number, number];
     world.applyRoster({ t: "roster", k: 1, npcs: 0, p: [alice, bob] });
     expect(world.findRosterPlayer("ALICE")).toBe(alice);

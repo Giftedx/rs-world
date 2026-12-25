@@ -7,6 +7,7 @@ import { LiveController } from "./LiveController";
 import { LiveEntity, LiveNpc, LivePlayer } from "./LiveEntity";
 import { FarPlayerLabel } from "./LiveEntityRenderer";
 import { clipSegment, groundColour, markers, shortValue } from "./Markers";
+import { reportFault } from "./UnknownContent";
 import { OTHER_NAME_ALPHA, getNameListVersion, isNameHidden, isNameHighlighted } from "./embed";
 
 // What the markers layer needs from the renderer: the ground height at a fine position on a level, and an item name.
@@ -356,20 +357,24 @@ export class LiveOverlay {
         this.overlayUsed = 0;
         if (options.showPlayers) {
             for (const p of world.players.values()) {
-                this.collectEntity(
-                    p,
-                    true,
-                    controller,
-                    camera,
-                    getGroundY,
-                    maxLevel,
-                    renderDistance,
-                    fogDepth,
-                    width,
-                    height,
-                    followed,
-                    loopCycle,
-                );
+                try {
+                    this.collectEntity(
+                        p,
+                        true,
+                        controller,
+                        camera,
+                        getGroundY,
+                        maxLevel,
+                        renderDistance,
+                        fogDepth,
+                        width,
+                        height,
+                        followed,
+                        loopCycle,
+                    );
+                } catch (e) {
+                    reportFault("labelling a player", e);
+                }
             }
         }
         if (options.showNpcs) {
@@ -377,20 +382,24 @@ export class LiveOverlay {
                 if (!n.visibleType) {
                     continue;
                 }
-                this.collectEntity(
-                    n,
-                    false,
-                    controller,
-                    camera,
-                    getGroundY,
-                    maxLevel,
-                    renderDistance,
-                    fogDepth,
-                    width,
-                    height,
-                    followed,
-                    loopCycle,
-                );
+                try {
+                    this.collectEntity(
+                        n,
+                        false,
+                        controller,
+                        camera,
+                        getGroundY,
+                        maxLevel,
+                        renderDistance,
+                        fogDepth,
+                        width,
+                        height,
+                        followed,
+                        loopCycle,
+                    );
+                } catch (e) {
+                    reportFault("labelling an npc", e);
+                }
             }
         }
 
