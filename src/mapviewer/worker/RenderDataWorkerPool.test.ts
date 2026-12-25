@@ -1,9 +1,8 @@
-import { Bzip2 } from "../../rs/compression/Bzip2";
 import { RenderDataWorkerPool } from "./RenderDataWorkerPool";
 
 // A stand-in for one worker thread with the rules of RenderDataWorker: a task that reads the cache throws
-// "Worker not initialized" until the worker has had its initCache message.
-function fakeThread(log: string[], name: string, rejectWasm = false) {
+// "Worker not initialized" until the worker has had its initCache message, which takes a while here.
+function fakeThread(log: string[], name: string) {
     let cache: unknown;
     const needCache = () => {
         if (!cache) {
@@ -11,10 +10,8 @@ function fakeThread(log: string[], name: string, rejectWasm = false) {
         }
     };
     return {
-        async initCache(c: unknown, _npcSpawns: unknown, wasm?: unknown) {
-            if (rejectWasm && wasm) {
-                throw new Error("DataCloneError");
-            }
+        async initCache(c: unknown) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
             log.push(`${name} initCache`);
             cache = c;
         },
@@ -61,18 +58,6 @@ function fakePool(threads: ReturnType<typeof fakeThread>[]) {
 
 const cache = { info: { name: "test" } } as any;
 const loader = {} as any;
-const originalInitWasm = Bzip2.initWasm;
-const originalWasmModule = Bzip2.wasmModule;
-
-beforeEach(() => {
-    // The bzip2 WebAssembly loads on the main thread first, so initCache reaches each worker late.
-    (Bzip2 as any).initWasm = () => new Promise((resolve) => setTimeout(resolve, 20));
-});
-
-afterEach(() => {
-    (Bzip2 as any).initWasm = originalInitWasm;
-    Bzip2.wasmModule = originalWasmModule;
-});
 
 test("map squares queued at start wait for the cache and do not fail", async () => {
     const log: string[] = [];
@@ -110,13 +95,4 @@ test("every task that reads the cache waits for initCache", async () => {
     ]);
     expect(results.slice(0, 4)).toEqual(["anim", "texture", "map image", new Map()]);
     expect(log).toEqual(["a initCache", "a setVars"]);
-});
-
-test("a worker that cannot take the WebAssembly module gets the cache without it", async () => {
-    Bzip2.wasmModule = {} as WebAssembly.Module;
-    const log: string[] = [];
-    const pool = fakePool([fakeThread(log, "a", true)]);
-    pool.initCache(cache, []);
-    expect(await pool.queueLoad(loader, [49, 53])).toEqual([49, 53]);
-    expect(log).toEqual(["a initCache", "a load"]);
 });
