@@ -104,7 +104,25 @@ export class CacheIndexDat extends CacheStoreIndexSync {
         indexFile: ArrayBuffer,
     ): CacheIndexDat {
         const table = ReferenceTable.fromArchiveCount(indexFile.byteLength / SectorCluster.SIZE);
-        return new CacheIndexDat(id, table, store);
+        return new CacheIndexDat(id, table, store, indexFile);
+    }
+
+    constructor(
+        id: number,
+        table: ReferenceTable,
+        store: CacheStore<ApiType.SYNC>,
+        private readonly indexFile: ArrayBuffer,
+    ) {
+        super(id, table, store);
+    }
+
+    // The index file has an entry for each id up to the last one. The size is 0 for an id without data.
+    override archiveExists(id: number): boolean {
+        if (!super.archiveExists(id)) {
+            return false;
+        }
+        const entry = new Int8Array(this.indexFile, id * SectorCluster.SIZE, SectorCluster.SIZE);
+        return SectorCluster.decode(new ByteBuffer(entry)).size > 0;
     }
 
     override getArchive(id: number, key?: number[]): Archive {
