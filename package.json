@@ -44,7 +44,7 @@
     "threads": "^1.7.0",
     "typescript": "^5.1.6",
     "usehooks-ts": "^3.1.1",
-    "web-vitals": "^2.1.0",
+    "web-vitals": "^6.2.3",
     "webfontloader": "^1.6.28",
     "xxhash-wasm": "^1.1.0"
   },
