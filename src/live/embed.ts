@@ -17,15 +17,38 @@ export const SQUARE_CACHE = params.get("cache") === "0" ? 0 : 160;
 
 // Reports how long a follow change took until the destination was fully loaded (the embedding page shows it).
 // ms: from the follow change until no square in view is blank. blankFrames: frames in between that showed any.
-export function postTiming(mode: "flight" | "snap", ms: number, tiles: number, frames: number, blankFrames: number, holdFrames: number): void {
-    if (window.parent !== window) window.parent.postMessage({ viewerTiming: { mode, ms: Math.round(ms), tiles: Math.round(tiles), frames, blankFrames, holdFrames } }, "*");
+export function postTiming(
+    mode: "flight" | "snap",
+    ms: number,
+    tiles: number,
+    frames: number,
+    blankFrames: number,
+    holdFrames: number,
+): void {
+    if (window.parent !== window)
+        window.parent.postMessage(
+            {
+                viewerTiming: {
+                    mode,
+                    ms: Math.round(ms),
+                    tiles: Math.round(tiles),
+                    frames,
+                    blankFrames,
+                    holdFrames,
+                },
+            },
+            "*",
+        );
 }
 // ?ml=<0-3> sets the highest floor drawn from the first frame; a {maxLevel} message changes it.
-export const isFloor = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 3;
+export const isFloor = (v: unknown): v is number =>
+    Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 3;
 // ?fps and {fps}: 1 to 999 frames a second (the page sends 1 while its 2D map shows). ?scale and {scale}: 0.1 to 4
 // rendered pixels per CSS pixel. A value outside would stop the view or make its framebuffers too big for the GPU.
-export const isFrameLimit = (v: unknown): v is number => typeof v === "number" && v >= 1 && v <= 999;
-export const isResolutionScale = (v: unknown): v is number => typeof v === "number" && v >= 0.1 && v <= 4;
+export const isFrameLimit = (v: unknown): v is number =>
+    typeof v === "number" && v >= 1 && v <= 999;
+export const isResolutionScale = (v: unknown): v is number =>
+    typeof v === "number" && v >= 0.1 && v <= 4;
 const firstFloor = parseInt(params.get("ml") ?? "");
 export const FIRST_MAX_LEVEL: number | undefined = isFloor(firstFloor) ? firstFloor : undefined;
 export const MAIN_MARK = "⟦MAIN⟧";
@@ -39,6 +62,12 @@ export const EMBED_FOLLOW_PITCH = -290;
 export const CLIENT_FOLLOW_DISTANCE = 7;
 export const CLIENT_FOLLOW_PITCH = -245;
 export const DEFAULT_FOV = CLIENT ? 55 : 90;
+
+// A text stands in place of the world: no WebGL2, or data that did not load. The embedding page's own script in this
+// frame hears it, so that the page does not wait for a frame that never comes. Without WebGL2 no later try can help.
+export function notifyNoWorld(reason: "webgl2" | "load", text: string): void {
+    window.dispatchEvent(new CustomEvent("atlasNoWorld", { detail: { reason, text } }));
+}
 
 export function notifyCameraReleased(): void {
     if (typeof window !== "undefined") {
@@ -63,7 +92,10 @@ if (from) {
         .then((list: unknown) => {
             if (!Array.isArray(list)) return;
             for (const n of list) if (typeof n === "string" && n) hidden.add(n.toLowerCase());
-            hiddenOrder = [...hiddenOrder, ...list.filter((n): n is string => typeof n === "string" && !!n)];
+            hiddenOrder = [
+                ...hiddenOrder,
+                ...list.filter((n): n is string => typeof n === "string" && !!n),
+            ];
             namesChanged();
         })
         .catch(() => {
@@ -81,7 +113,9 @@ if (hl) {
     fetch(hl, { mode: "cors", cache: "no-store" })
         .then((r) => r.json())
         .then((list: unknown) => {
-            if (Array.isArray(list)) for (const n of list) if (typeof n === "string" && n) highlighted.add(n.toLowerCase());
+            if (Array.isArray(list))
+                for (const n of list)
+                    if (typeof n === "string" && n) highlighted.add(n.toLowerCase());
             namesChanged();
         })
         .catch(() => {
@@ -103,7 +137,8 @@ function flagsOf(name: string): number {
     let flags = nameFlags.get(name);
     if (flags === undefined) {
         const lower = name.toLowerCase();
-        flags = (hidden.has(lower) ? NAME_HIDDEN : 0) | (highlighted.has(lower) ? NAME_HIGHLIGHTED : 0);
+        flags =
+            (hidden.has(lower) ? NAME_HIDDEN : 0) | (highlighted.has(lower) ? NAME_HIGHLIGHTED : 0);
         if (nameFlags.size >= 5000) nameFlags.clear();
         nameFlags.set(name, flags);
     }
@@ -189,9 +224,24 @@ export function multiLayoutInfo(
 ): MultiLayoutInfo {
     const rects: MultiLayoutInfo["rects"] = [];
     for (const { asked, rect } of panes) {
-        if (asked) rects.push({ name: paneMessageName(asked), x: rect.x + left, y: rect.y + top, w: rect.w, h: rect.h });
+        if (asked)
+            rects.push({
+                name: paneMessageName(asked),
+                x: rect.x + left,
+                y: rect.y + top,
+                w: rect.w,
+                h: rect.h,
+            });
     }
-    return { mode, main: main ? paneMessageName(main) : null, focus: focus ? paneMessageName(focus) : null, rects, animating, ms, at };
+    return {
+        mode,
+        main: main ? paneMessageName(main) : null,
+        focus: focus ? paneMessageName(focus) : null,
+        rects,
+        animating,
+        ms,
+        at,
+    };
 }
 
 // Sent when the target rectangles change and when a move ends.

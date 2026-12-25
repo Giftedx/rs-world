@@ -37,6 +37,9 @@ for the authors of the work it builds on.
 - **Touch**: one-finger drag rotates, two-finger drag pans and pinch zooms, like drag, right-drag and the
   wheel. The joystick at the bottom left moves the camera too. While following, a one-finger drag orbits
   the player and a pinch changes the orbit distance; a two-finger drag stops following, as a right-drag does.
+- **Keys**: the arrow keys turn the camera, WASD moves it, E and R raise it, Q, C and F lower it. Shift is
+  faster and X slower. The view takes only its own keys, and only without Ctrl, Alt or Meta: Tab leaves it,
+  and each other key stays with the browser and with a page around the viewer.
 - **World map**: every online player as a dot (white, your followed player orange). Click one to fly there.
 
 ## Running locally
@@ -108,6 +111,10 @@ A page that holds the viewer in a frame can change it with `postMessage`, so the
 | `{scale: 0.5}`          | Render resolution scale.                                                                 |
 | `{maxLevel: 1}`         | The highest floor drawn, 0-3. No reload.                                                 |
 | `{warm: [[x, z], ...]}` | Up to 16 places that the page may follow next. The viewer loads their map squares ahead. |
+
+When a text stands in place of the world, the viewer fires the event `atlasNoWorld` on its own window, for a
+script that the page puts into the frame. `detail.reason` is `webgl2` (this browser has no WebGL2, so no later
+try can help) or `load` (data did not load), and `detail.text` is the text.
 
 ### Multi-view in an embedding page
 

@@ -26,6 +26,36 @@ export function getAxisDeadzone(axis: number, zone: number): number {
     }
 }
 
+// The keys of the view, by KeyboardEvent.code: they move the camera, and the letters after KeyX show a timing of the
+// renderer while they are held. isKeyDown() takes no other key, so the list holds each one that the view reads.
+export const VIEW_KEYS = [
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "KeyW",
+    "KeyA",
+    "KeyS",
+    "KeyD",
+    "KeyE",
+    "KeyR",
+    "KeyQ",
+    "KeyC",
+    "KeyF",
+    "KeyP",
+    "KeyX",
+    "KeyY",
+    "KeyH",
+    "KeyJ",
+    "KeyK",
+    "KeyL",
+    "KeyB",
+    "KeyN",
+    "KeyM",
+] as const;
+export type ViewKey = (typeof VIEW_KEYS)[number];
+const viewKeys: ReadonlySet<string> = new Set(VIEW_KEYS);
+
 // Pixels a right press can move and still count as a click (opening the menu) rather than a pan.
 const PAN_CLICK_THRESHOLD = 4;
 
@@ -40,6 +70,7 @@ export class InputManager {
     element?: HTMLElement;
 
     keys: Map<string, boolean> = new Map();
+    private shiftDown: boolean = false;
 
     mouseX: number = -1;
     mouseY: number = -1;
@@ -87,6 +118,7 @@ export class InputManager {
         }
         this.element = element;
 
+        window.addEventListener("focus", this.onWindowFocus);
         window.addEventListener("gamepadconnected", this.onGamepadConnected);
         window.addEventListener("gamepaddisconnected", this.onGamepadDisconnected);
 
@@ -117,6 +149,7 @@ export class InputManager {
             return;
         }
 
+        window.removeEventListener("focus", this.onWindowFocus);
         window.removeEventListener("gamepadconnected", this.onGamepadConnected);
         window.removeEventListener("gamepaddisconnected", this.onGamepadDisconnected);
 
@@ -156,14 +189,14 @@ export class InputManager {
     };
 
     isShiftDown(): boolean {
-        return this.isKeyDown("ShiftLeft") || this.isKeyDown("ShiftRight");
+        return this.shiftDown;
     }
 
-    isKeyDown(key: string): boolean {
+    isKeyDown(key: ViewKey): boolean {
         return this.keys.has(key);
     }
 
-    isKeyDownEvent(key: string): boolean {
+    isKeyDownEvent(key: ViewKey): boolean {
         return !!this.keys.get(key);
     }
 
@@ -227,6 +260,16 @@ export class InputManager {
         return gamepad;
     }
 
+    // A page around the viewer can give the focus to the frame only, not to an element in it: the view takes it, so
+    // its keys work again. Tab and a click set their element after this event, so the check comes after them.
+    private onWindowFocus = () => {
+        setTimeout(() => {
+            if (document.hasFocus() && document.activeElement === document.body) {
+                this.element?.focus();
+            }
+        });
+    };
+
     private onGamepadConnected = (event: GamepadEvent) => {
         this.gamepadIndex = event.gamepad.index;
     };
@@ -241,13 +284,23 @@ export class InputManager {
         }
     };
 
+    // A key that is not the view's own, or that comes with Ctrl, Alt or Meta, stays with the browser and with the page
+    // around the view: Tab leaves the view, F5 loads the page again and Ctrl+F finds text.
     private onKeyDown = (event: KeyboardEvent) => {
+        this.shiftDown = event.shiftKey;
+        if (event.metaKey) {
+            // macOS sends no keyup for a key that is released while Meta is held.
+            this.keys.clear();
+        }
+        if (event.ctrlKey || event.altKey || event.metaKey || !viewKeys.has(event.code)) {
+            return;
+        }
         event.preventDefault();
         this.keys.set(event.code, true);
     };
 
     private onKeyUp = (event: KeyboardEvent) => {
-        event.preventDefault();
+        this.shiftDown = event.shiftKey;
         this.keys.delete(event.code);
     };
 
@@ -396,6 +449,7 @@ export class InputManager {
             console.log("Focus lost");
         }
         this.keys.clear();
+        this.shiftDown = false;
         this.resetMouse();
     };
 

@@ -64,20 +64,39 @@ test("loads on iOS when shared memory is unavailable", async () => {
     expect(screen.queryByText("iOS is not supported.")).not.toBeInTheDocument();
 });
 
+// What the viewer tells the page around it, by the event that a page's script in the frame listens for.
+function watchNoWorld() {
+    const told: unknown[] = [];
+    const listen = (event: Event) => told.push((event as CustomEvent).detail);
+    window.addEventListener("atlasNoWorld", listen);
+    return { told, stop: () => window.removeEventListener("atlasNoWorld", listen) };
+}
+
 test("reports missing WebGL2 before downloading the cache", async () => {
     jest.mocked(WebGLMapViewerRenderer.isSupported).mockReturnValue(false);
+    const { told, stop } = watchNoWorld();
     openViewer();
     expect(await screen.findByText(/WebGL2 is not supported/)).toBeInTheDocument();
     expect(loadCacheFiles).not.toHaveBeenCalled();
+    expect(told).toEqual([
+        {
+            reason: "webgl2",
+            text: "WebGL2 is not supported. Please update your browser or OS.",
+        },
+    ]);
+    stop();
 });
 
 test("shows loading failures instead of leaving a blank screen", async () => {
     const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+    const { told, stop } = watchNoWorld();
     try {
         jest.mocked(loadCacheFiles).mockRejectedValue(new Error("Cache download failed"));
         openViewer();
         expect(await screen.findByText("Cache download failed")).toBeInTheDocument();
+        expect(told).toEqual([{ reason: "load", text: "Cache download failed" }]);
     } finally {
+        stop();
         consoleError.mockRestore();
     }
 });

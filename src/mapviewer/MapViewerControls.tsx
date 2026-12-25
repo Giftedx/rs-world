@@ -25,7 +25,7 @@ export const MapViewerControls = memo(
 
         const positionControls = isTouchDevice
             ? "Joystick, two-finger drag, or pinch to zoom."
-            : "WASD,\nR or E (up),\nF or C (down),\nUse SHIFT to go faster, or TAB to go slower.";
+            : "WASD,\nR or E (up),\nF or C (down),\nUse SHIFT to go faster, or X to go slower.";
         const directionControls = isTouchDevice
             ? "Drag with one finger."
             : "Arrow Keys or Click and Drag. Double click for pointerlock.";
@@ -61,6 +61,11 @@ export const MapViewerControls = memo(
 
         useEffect(() => {
             function handleKeyDown(e: KeyboardEvent) {
+                if (!["F2", "F3", "F4"].includes(e.key)) {
+                    return;
+                }
+                // F3 also finds text in the browser.
+                e.preventDefault();
                 if (e.repeat) {
                     return;
                 }

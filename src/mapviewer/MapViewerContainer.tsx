@@ -8,8 +8,8 @@ import type { WorldMapMarker } from "../components/rs/worldmap/WorldMap";
 import { InfoPanel } from "../live/InfoPanel";
 import { LiveOverlay } from "../live/LiveOverlay";
 import { LivePanel } from "../live/LivePanel";
-import { parseMultiDistance, parseMultiNames } from "../live/MultiLayout";
 import { markers } from "../live/Markers";
+import { parseMultiDistance, parseMultiNames } from "../live/MultiLayout";
 import {
     CLIENT,
     EMBED,
@@ -131,10 +131,13 @@ export function MapViewerContainer({ mapViewer }: MapViewerContainerProps): JSX.
             if (Array.isArray(d.multi)) renderer.mapViewer.setMulti(parseMultiNames(d.multi));
             // {multiChrome: false}: the page draws the pane names and frames. {multiLayout: {...}} sets the tiling,
             // {multiOrder: [names]} reorders the panes and {multiFocus: name | number} selects one.
-            if (typeof d.multiChrome === "boolean") renderer.mapViewer.setMultiChrome(d.multiChrome);
+            if (typeof d.multiChrome === "boolean")
+                renderer.mapViewer.setMultiChrome(d.multiChrome);
             if (d.multiLayout) renderer.mapViewer.setMultiLayout(d.multiLayout);
-            if (Array.isArray(d.multiOrder)) renderer.mapViewer.setMultiOrder(parseMultiNames(d.multiOrder));
-            if (typeof d.multiFocus === "string" || Number.isInteger(d.multiFocus)) renderer.mapViewer.setMultiFocus(d.multiFocus);
+            if (Array.isArray(d.multiOrder))
+                renderer.mapViewer.setMultiOrder(parseMultiNames(d.multiOrder));
+            if (typeof d.multiFocus === "string" || Number.isInteger(d.multiFocus))
+                renderer.mapViewer.setMultiFocus(d.multiFocus);
             const live = renderer.mapViewer.live;
             if (typeof d.follow === "string" && live) {
                 // The asked name, with the hidden-name mark resolved: a mark for the player already followed is no
@@ -149,7 +152,13 @@ export function MapViewerContainer({ mapViewer }: MapViewerContainerProps): JSX.
             // {overlay: {...}}: the highlights to draw (Markers.ts); each message replaces the ones before.
             if (d.overlay !== undefined) markers.setOverlay(d.overlay);
             // {capture: {id}}: the next frame as a JPEG, sent back as {viewerCapture: {id, url}} to the origin that asked.
-            if (d.capture && typeof d.capture.id === "string" && d.capture.id.length > 0 && e.source === window.parent && e.origin !== "null")
+            if (
+                d.capture &&
+                typeof d.capture.id === "string" &&
+                d.capture.id.length > 0 &&
+                e.source === window.parent &&
+                e.origin !== "null"
+            )
                 renderer.requestCapture(d.capture.id.slice(0, 40), e.origin);
             // Roof removal: the page names the highest floor to draw.
             if (isFloor(d.maxLevel)) renderer.setFloorLimit(d.maxLevel);
@@ -173,10 +182,16 @@ export function MapViewerContainer({ mapViewer }: MapViewerContainerProps): JSX.
 
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
+            // An embedding page has its own panels, so F1 is the viewer's only in its own page. F1 also opens the
+            // help of the browser.
+            const isUiKey = e.key === "F1" && !EMBED && !CLIENT;
+            if (isUiKey) {
+                e.preventDefault();
+            }
             if (e.repeat) {
                 return;
             }
-            if (e.key === "F1" && !EMBED) {
+            if (isUiKey) {
                 setHideUi((v) => !v);
             } else if (
                 (e.key === "[" || e.key === "]") &&
