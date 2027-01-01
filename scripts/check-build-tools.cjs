@@ -22,6 +22,15 @@ async function check() {
         await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     }
 
+    const plugin = createRequire(require.resolve("html-webpack-plugin"));
+    assert.equal(plugin.resolve("html-minifier-terser"), require.resolve("html-minifier-terser"));
+    assert.equal(plugin("html-minifier-terser/package.json").name, "@rs-world/html-minifier");
+    const html = await plugin("html-minifier-terser").minify(
+        '<main>World</main><!-- remove --><script src="/viewer.js"></script>',
+        { removeComments: true, minifyJS: true, minifyCSS: true },
+    );
+    assert.equal(html, '<main>World</main><script src="/viewer.js"></script>');
+    assert.equal(typeof require("typescript").createProgram, "function");
     const proxy = createRequire(require.resolve("http-proxy-agent"));
     const emitter = new EventEmitter();
     const connected = proxy("@tootallnate/once").default(emitter, "connect");

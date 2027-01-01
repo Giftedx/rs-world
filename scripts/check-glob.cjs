@@ -9,7 +9,7 @@ async function check() {
     const glob = require("glob");
     const runtime = createRequire(require.resolve("glob"))("glob-modern/package.json");
     assert.equal(runtime.name, "glob");
-    assert.ok(require("semver").gte(runtime.version, "14.0.6"));
+    assert.ok(require("semver").gte(runtime.version, "15.0.14"));
     for (const dependency of [
         "@jest/reporters", "fork-ts-checker-webpack-plugin", "jest-config", "jest-runtime",
         "rimraf", "sucrase", "test-exclude", "workbox-build",

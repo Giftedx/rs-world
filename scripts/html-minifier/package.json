@@ -1,0 +1,9 @@
+{
+  "name": "@rs-world/html-minifier",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.cjs",
+  "dependencies": {
+    "html-minifier-next": "^9.1.4"
+  }
+}
